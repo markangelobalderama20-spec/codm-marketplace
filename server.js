@@ -315,8 +315,8 @@ app.post('/api/orders', requireAuth, upload.single('proof'), async (req, res) =>
     if (!Array.isArray(parsedItems) || parsedItems.length === 0) {
       return res.status(400).json({ error: 'Your cart is empty.' });
     }
-    if (!playerUid || String(playerUid).trim().length < 5) {
-      return res.status(400).json({ error: 'Enter a valid CODM Player UID.' });
+    if (!playerUid || String(playerUid).trim().length < 2) {
+      return res.status(400).json({ error: 'Enter your Telegram username.' });
     }
     if (!['GCash', 'Maya'].includes(paymentMethod)) {
       return res.status(400).json({ error: 'Payment method must be GCash or Maya.' });
