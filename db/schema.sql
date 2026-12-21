@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS orders (
   order_status VARCHAR(30) NOT NULL DEFAULT 'pending_verification' CHECK (order_status IN ('pending_verification', 'processing', 'completed', 'cancelled')),
   handled_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   admin_note TEXT,
+  delivery_code TEXT,
+  delivered_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

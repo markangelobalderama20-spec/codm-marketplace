@@ -19,6 +19,8 @@ async function runSeed() {
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reseller_discount_pct NUMERIC(5,2) NOT NULL DEFAULT 0`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by INTEGER REFERENCES users(id) ON DELETE SET NULL`);
   await db.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS handled_by INTEGER REFERENCES users(id) ON DELETE SET NULL`);
+  await db.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_code TEXT`);
+  await db.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ`);
 
   // Drop old CHECK constraint if present, convert 'admin' -> 'owner', re-add new constraint
   await db.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`);
