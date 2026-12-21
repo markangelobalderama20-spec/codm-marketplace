@@ -378,7 +378,7 @@ app.get('/api/orders/my', requireAuth, async (req, res) => {
   try {
     const ordersRes = await db.query(
       `SELECT id, order_code, total_amount, player_uid, player_ign, payment_method, reference_number,
-              proof_url, payment_status, order_status, admin_note, created_at
+              proof_url, payment_status, order_status, admin_note, delivery_code, delivered_at, created_at
        FROM orders WHERE user_id = $1 ORDER BY created_at DESC`,
       [req.session.userId]
     );
@@ -530,20 +530,40 @@ app.get('/api/owner/orders', requireStaff, async (_req, res) => {
 app.patch('/api/owner/orders/:id', requireStaff, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { paymentStatus, orderStatus, adminNote } = req.body;
+    const { paymentStatus, orderStatus, adminNote, deliveryCode } = req.body;
     const existing = await db.query('SELECT * FROM orders WHERE id = $1', [id]);
     if (existing.rows.length === 0) return res.status(404).json({ error: 'Order not found.' });
     const curr = existing.rows[0];
 
-    const nextPayment = ['pending', 'approved', 'rejected'].includes(paymentStatus) ? paymentStatus : curr.payment_status;
+    const nextCode = deliveryCode !== undefined ? (String(deliveryCode).trim() || null) : curr.delivery_code;
+    const codeJustSent = Boolean(deliveryCode && String(deliveryCode).trim());
+
+    let nextPayment = ['pending', 'approved', 'rejected'].includes(paymentStatus) ? paymentStatus : curr.payment_status;
     let nextOrder = ['pending_verification', 'processing', 'completed', 'cancelled'].includes(orderStatus) ? orderStatus : curr.order_status;
-    if (paymentStatus === 'approved' && !orderStatus && curr.order_status === 'pending_verification') nextOrder = 'processing';
-    if (paymentStatus === 'rejected' && !orderStatus) nextOrder = 'cancelled';
+    if (codeJustSent) {
+      nextPayment = 'approved';
+      nextOrder = 'completed';
+    } else {
+      if (paymentStatus === 'approved' && !orderStatus && curr.order_status === 'pending_verification') nextOrder = 'processing';
+      if (paymentStatus === 'rejected' && !orderStatus) nextOrder = 'cancelled';
+    }
 
     const updated = await db.query(
-      `UPDATE orders SET payment_status = $1, order_status = $2, admin_note = $3, handled_by = $4, updated_at = NOW()
-       WHERE id = $5 RETURNING *`,
-      [nextPayment, nextOrder, adminNote !== undefined ? String(adminNote).trim() : curr.admin_note, req.session.userId, id]
+      `UPDATE orders
+       SET payment_status = $1, order_status = $2, admin_note = $3, handled_by = $4,
+           delivery_code = $5,
+           delivered_at = CASE WHEN $6::boolean THEN NOW() ELSE delivered_at END,
+           updated_at = NOW()
+       WHERE id = $7 RETURNING *`,
+      [
+        nextPayment,
+        nextOrder,
+        adminNote !== undefined ? String(adminNote).trim() : curr.admin_note,
+        req.session.userId,
+        nextCode,
+        codeJustSent,
+        id
+      ]
     );
     res.json({ order: updated.rows[0] });
   } catch (err) {
