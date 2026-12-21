@@ -590,6 +590,17 @@
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       const money = (n) => '₱' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const effectivePrice = (p) => { const d = (state.user && state.user.role === 'reseller') ? Number(state.user.reseller_discount_pct || 0) : 0; return Number((Number(p) * (1 - d / 100)).toFixed(2)); };
+      const DURATION_OPTIONS = [
+        { label: '1 Day', mult: 1 },
+        { label: '2 Days', mult: 2 },
+        { label: '3 Days', mult: 3 },
+        { label: '7 Days', mult: 7 },
+        { label: '15 Days', mult: 15 },
+        { label: '30 Days', mult: 30 },
+        { label: '60 Days', mult: 60 },
+        { label: '90 Days', mult: 90 },
+        { label: 'Unlimited Days', mult: 100 }
+      ];
 
       let toastTimer;
       function toast(msg, err = false) {
@@ -718,7 +729,7 @@
                   </div>
                   <button type="button" data-add="${p.id}" ${out ? 'disabled' : ''}
                     class="h-9 px-3.5 rounded-lg text-xs font-bold transition ${out ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed' : 'bg-blaze-500 hover:bg-blaze-400 text-black'}">
-                    ${maint ? 'Maintenance' : out ? 'Sold Out' : 'Add to Cart'}
+                    ${maint ? 'Maintenance' : out ? 'Sold Out' : 'Configure &amp; Buy'}
                   </button>
                 </div>
               </div>
@@ -743,10 +754,26 @@
             </div>
             <h3 class="text-xl font-bold text-white">${esc(p.name)}</h3>
             <p class="text-sm text-zinc-400 mt-2 leading-relaxed">${esc(p.description)}</p>
-            <div class="mt-6 flex items-center justify-between pt-4 border-t border-white/10">
+            <div class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
-                <div class="text-2xl font-bold font-mono text-white">${money(p.price)}</div>
-                ${p.original_price ? `<div class="text-xs font-mono text-zinc-500 line-through">${money(p.original_price)}</div>` : ''}
+                <label class="block text-zinc-400 mb-1">Duration</label>
+                <select id="selDuration" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-2.5 text-white focus:border-blaze-500 focus:outline-none">
+                  ${DURATION_OPTIONS.map(o => `<option value="${o.label}" data-mult="${o.mult}">${o.label} — ${money(effectivePrice(p.price) * o.mult)}/dev</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-zinc-400 mb-1">Devices</label>
+                <input id="selDevices" type="number" min="1" max="20" value="1" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-zinc-400 mb-1">Bulk Keys (Qty)</label>
+                <input id="selBulk" type="number" min="1" max="50" value="1" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+              <div>
+                <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Estimated Total</div>
+                <div id="modalCalcTotal" class="text-2xl font-bold font-mono text-blaze-400">${money(effectivePrice(p.price))}</div>
               </div>
               <button type="button" id="modalAddBtn" ${out ? 'disabled' : ''} class="h-10 px-6 rounded-lg text-sm font-bold transition ${out ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed' : 'bg-blaze-500 hover:bg-blaze-400 text-black'}">
                 ${p.availability === 'maintenance' ? 'Under Maintenance' : out ? 'Out of Stock' : 'Add to Cart'}
@@ -754,22 +781,44 @@
             </div>
           </div>`;
         el('productModal').classList.remove('hidden');
+        const recalc = () => {
+          const opt = el('selDuration').selectedOptions[0];
+          const mult = Number(opt.dataset.mult) || 1;
+          const dev = Math.max(1, Math.min(20, Number(el('selDevices').value) || 1));
+          const qty = Math.max(1, Math.min(50, Number(el('selBulk').value) || 1));
+          el('modalCalcTotal').textContent = money(effectivePrice(p.price) * mult * dev * qty);
+        };
+        el('selDuration').addEventListener('change', recalc);
+        el('selDevices').addEventListener('input', recalc);
+        el('selBulk').addEventListener('input', recalc);
         el('closeProductModal').addEventListener('click', () => el('productModal').classList.add('hidden'));
         el('modalAddBtn').addEventListener('click', () => {
-          addToCart(p.id);
+          const opt = el('selDuration').selectedOptions[0];
+          const dur = el('selDuration').value;
+          const mult = Number(opt.dataset.mult) || 1;
+          const dev = Math.max(1, Math.min(20, Number(el('selDevices').value) || 1));
+          const qty = Math.max(1, Math.min(50, Number(el('selBulk').value) || 1));
+          addToCart(p.id, { duration: dur, mult, devices: dev, quantity: qty });
           el('productModal').classList.add('hidden');
         });
       }
 
       // ---------- Cart ----------
-      function addToCart(productId) {
+      function addToCart(productId, opts = {}) {
         const p = state.products.find((x) => Number(x.id) === Number(productId));
         if (!p || p.availability === 'out_of_stock' || p.availability === 'maintenance') return;
-        const found = state.cart.find((c) => Number(c.productId) === Number(productId));
-        if (found) found.quantity += 1;
-        else state.cart.push({ productId: p.id, name: p.name, price: effectivePrice(p.price), thumbnail: p.thumbnail_url, quantity: 1 });
+        const duration = opts.duration || '1 Day';
+        const mult = opts.mult || 1;
+        const devices = Math.max(1, Math.min(20, Number(opts.devices) || 1));
+        const qty = Math.max(1, Math.min(50, Number(opts.quantity) || 1));
+        const cartKey = `${p.id}|${duration}|${devices}`;
+        const unitPrice = Number((effectivePrice(p.price) * mult * devices).toFixed(2));
+        const displayName = `${p.name} (${duration} · ${devices} ${devices === 1 ? 'Dev' : 'Devs'})`;
+        const found = state.cart.find((c) => c.cartKey === cartKey);
+        if (found) found.quantity += qty;
+        else state.cart.push({ cartKey, productId: p.id, name: displayName, duration, devices, price: unitPrice, thumbnail: p.thumbnail_url, quantity: qty });
         renderCart();
-        toast(`Added ${p.name} to cart`);
+        toast(`Added ${qty}× ${displayName}`);
       }
 
       function cartTotal() {
@@ -793,12 +842,12 @@
               <div class="text-xs font-semibold text-white truncate">${esc(c.name)}</div>
               <div class="text-xs font-mono text-blaze-400 mt-0.5">${money(c.price)}</div>
               <div class="flex items-center gap-2 mt-1.5">
-                <button data-qty="${c.productId}:-1" class="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-xs">−</button>
+                <button data-qty="${esc(c.cartKey)}:-1" class="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-xs">−</button>
                 <span class="text-xs font-mono w-5 text-center">${c.quantity}</span>
-                <button data-qty="${c.productId}:1" class="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-xs">+</button>
+                <button data-qty="${esc(c.cartKey)}:1" class="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-xs">+</button>
               </div>
             </div>
-            <button data-rm="${c.productId}" class="text-zinc-500 hover:text-rose-400 text-sm p-1">×</button>
+            <button data-rm="${esc(c.cartKey)}" class="text-zinc-500 hover:text-rose-400 text-sm p-1">×</button>
           </div>`).join('');
       }
 
@@ -1060,7 +1109,7 @@
       el('productGrid').addEventListener('click', (e) => {
         const addBtn = e.target.closest('[data-add]');
         const detBtn = e.target.closest('[data-detail]');
-        if (addBtn) addToCart(addBtn.dataset.add);
+        if (addBtn) openProductDetail(addBtn.dataset.add);
         else if (detBtn) openProductDetail(detBtn.dataset.detail);
       });
 
@@ -1073,15 +1122,16 @@
         const qtyBtn = e.target.closest('[data-qty]');
         const rmBtn = e.target.closest('[data-rm]');
         if (qtyBtn) {
-          const [pid, delta] = qtyBtn.dataset.qty.split(':').map(Number);
-          const item = state.cart.find((c) => Number(c.productId) === pid);
+          const [ckey, dStr] = qtyBtn.dataset.qty.split(':');
+          const delta = Number(dStr);
+          const item = state.cart.find((c) => c.cartKey === ckey);
           if (item) {
             item.quantity += delta;
-            if (item.quantity <= 0) state.cart = state.cart.filter((c) => Number(c.productId) !== pid);
+            if (item.quantity <= 0) state.cart = state.cart.filter((c) => c.cartKey !== ckey);
           }
           renderCart();
         } else if (rmBtn) {
-          state.cart = state.cart.filter((c) => Number(c.productId) !== Number(rmBtn.dataset.rm));
+          state.cart = state.cart.filter((c) => c.cartKey !== rmBtn.dataset.rm);
           renderCart();
         }
       });
@@ -1120,7 +1170,7 @@
         fd.append('playerIgn', el('chkIgn').value.trim());
         fd.append('paymentMethod', state.paymentMethod);
         fd.append('referenceNumber', el('chkRef').value.trim());
-        fd.append('items', JSON.stringify(state.cart.map((c) => ({ productId: c.productId, quantity: c.quantity }))));
+        fd.append('items', JSON.stringify(state.cart.map((c) => ({ productId: c.productId, duration: c.duration, devices: c.devices, quantity: c.quantity }))));
         fd.append('proof', file);
 
         const btn = el('submitOrderBtn');
