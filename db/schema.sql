@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS products (
   original_price NUMERIC(10, 2),
   thumbnail_url TEXT NOT NULL,
   thumbnail_public_id VARCHAR(255),
-  availability VARCHAR(30) NOT NULL DEFAULT 'in_stock' CHECK (availability IN ('in_stock', 'low_stock', 'out_of_stock')),
+  availability VARCHAR(30) NOT NULL DEFAULT 'in_stock' CHECK (availability IN ('in_stock', 'low_stock', 'maintenance', 'out_of_stock')),
   badge VARCHAR(40),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -66,3 +66,9 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 CREATE INDEX IF NOT EXISTS idx_user_sessions_expire ON user_sessions (expire);
 CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders (user_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (order_status, payment_status);
+
+CREATE TABLE IF NOT EXISTS store_settings (
+  key VARCHAR(64) PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

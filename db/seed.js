@@ -21,6 +21,10 @@ async function runSeed() {
   await db.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS handled_by INTEGER REFERENCES users(id) ON DELETE SET NULL`);
   await db.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_code TEXT`);
   await db.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ`);
+  await db.query(`ALTER TABLE products DROP CONSTRAINT IF EXISTS products_availability_check`);
+  await db.query(`ALTER TABLE products ADD CONSTRAINT products_availability_check CHECK (availability IN ('in_stock', 'low_stock', 'maintenance', 'out_of_stock'))`);
+  await db.query(`CREATE TABLE IF NOT EXISTS store_settings (key VARCHAR(64) PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await db.query(`INSERT INTO store_settings (key, value) VALUES ('maintenance', $1::jsonb) ON CONFLICT (key) DO NOTHING`, [JSON.stringify({ enabled: false, message: 'We are currently performing scheduled updates. Please check back shortly or message @Kylehax on Telegram.' })]);
 
   // Drop old CHECK constraint if present, convert 'admin' -> 'owner', re-add new constraint
   await db.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`);
