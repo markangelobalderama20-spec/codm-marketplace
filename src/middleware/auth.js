@@ -1,6 +1,9 @@
 /**
- * Authentication and strict role-based authorization middleware.
- * Customers can never access /api/admin/* endpoints.
+ * Strict role-based authorization middleware:
+ * - owner: full control (products, orders, customers, team/resellers/sellers)
+ * - seller (taga benta): can view orders, verify GCash/Maya payments, update order status
+ * - reseller: customer checkout with owner-assigned reseller discount %
+ * - customer: standard buyer
  */
 function requireAuth(req, res, next) {
   if (!req.session || !req.session.userId) {
@@ -9,14 +12,24 @@ function requireAuth(req, res, next) {
   return next();
 }
 
-function requireAdmin(req, res, next) {
+function requireOwner(req, res, next) {
   if (!req.session || !req.session.userId) {
-    return res.status(401).json({ error: 'Admin authentication required.' });
+    return res.status(401).json({ error: 'Owner authentication required.' });
   }
-  if (req.session.role !== 'admin') {
-    return res.status(403).json({ error: 'Forbidden. Admin privileges required.' });
+  if (req.session.role !== 'owner') {
+    return res.status(403).json({ error: 'Forbidden. Owner privileges required.' });
   }
   return next();
 }
 
-module.exports = { requireAuth, requireAdmin };
+function requireStaff(req, res, next) {
+  if (!req.session || !req.session.userId) {
+    return res.status(401).json({ error: 'Staff authentication required.' });
+  }
+  if (!['owner', 'seller'].includes(req.session.role)) {
+    return res.status(403).json({ error: 'Forbidden. Owner or Seller privileges required.' });
+  }
+  return next();
+}
+
+module.exports = { requireAuth, requireOwner, requireStaff };
