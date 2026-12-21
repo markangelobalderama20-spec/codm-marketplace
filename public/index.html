@@ -89,7 +89,7 @@
         <button data-nav="orders" class="nav-btn px-3.5 py-1.5 rounded-md text-xs font-medium text-zinc-400 hover:text-white transition">My Orders</button>
         <button data-nav="admin" class="nav-btn px-3.5 py-1.5 rounded-md text-xs font-medium text-zinc-400 hover:text-white transition flex items-center gap-1.5">
           <svg class="w-3.5 h-3.5 text-blaze-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Admin
+          Owner
         </button>
       </nav>
 
@@ -110,7 +110,7 @@
     <div class="md:hidden flex border-t border-white/[0.06] px-4 py-1.5 gap-1">
       <button data-nav="store" class="nav-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-zinc-800 text-white">Store</button>
       <button data-nav="orders" class="nav-btn flex-1 py-1.5 rounded-md text-xs font-medium text-zinc-400">Orders</button>
-      <button data-nav="admin" class="nav-btn flex-1 py-1.5 rounded-md text-xs font-medium text-zinc-400">Admin</button>
+      <button data-nav="admin" class="nav-btn flex-1 py-1.5 rounded-md text-xs font-medium text-zinc-400">Owner</button>
     </div>
   </header>
 
@@ -211,14 +211,14 @@
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
           <div>
-            <h2 class="text-lg font-bold leading-tight">Admin Portal</h2>
-            <p class="text-xs text-zinc-400">Authorized personnel only</p>
+            <h2 class="text-lg font-bold leading-tight">Owner &amp; Staff Portal</h2>
+            <p class="text-xs text-zinc-400">Owner &amp; authorized Sellers only</p>
           </div>
         </div>
         <form id="adminLoginForm" class="space-y-3.5">
           <div>
-            <label class="block text-xs text-zinc-400 mb-1">Admin Email</label>
-            <input id="adminEmail" type="email" required placeholder="admin@yourdomain.com"
+            <label class="block text-xs text-zinc-400 mb-1">Email</label>
+            <input id="adminEmail" type="email" required placeholder="owner@kylehax.store"
               class="w-full h-10 rounded-lg bg-obsidian border border-white/10 px-3 text-sm text-white focus:border-blaze-500 focus:outline-none" />
           </div>
           <div>
@@ -227,7 +227,7 @@
               class="w-full h-10 rounded-lg bg-obsidian border border-white/10 px-3 text-sm text-white focus:border-blaze-500 focus:outline-none" />
           </div>
           <button type="submit" class="w-full h-10 rounded-lg bg-blaze-500 hover:bg-blaze-400 text-black text-sm font-bold transition">
-            Sign In to Admin Dashboard
+            Sign In to Portal
           </button>
           <p id="adminDemoHint" class="hidden text-[11px] font-mono text-zinc-400 bg-white/[0.03] border border-white/[0.08] rounded-lg p-2.5 text-center"></p>
         </form>
@@ -237,13 +237,14 @@
       <div id="adminDashboard" class="hidden space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 class="text-2xl font-bold tracking-tight">Admin Dashboard</h2>
-            <p class="text-xs text-zinc-400 mt-0.5">Manage catalog, verify GCash/Maya proofs, update order statuses, and monitor sales.</p>
+            <h2 class="text-2xl font-bold tracking-tight" id="portalHeading">Owner Dashboard</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">Manage products, orders, customers, resellers, and sellers.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button data-admin-tab="overview" class="admin-tab-btn px-3.5 h-9 rounded-lg text-xs font-semibold bg-blaze-500 text-black">Overview</button>
             <button data-admin-tab="products" class="admin-tab-btn px-3.5 h-9 rounded-lg text-xs font-medium glass text-zinc-300">Products</button>
             <button data-admin-tab="orders" class="admin-tab-btn px-3.5 h-9 rounded-lg text-xs font-medium glass text-zinc-300">Orders</button>
+            <button data-admin-tab="team" class="admin-tab-btn px-3.5 h-9 rounded-lg text-xs font-medium glass text-zinc-300">Resellers &amp; Sellers</button>
             <button data-admin-tab="customers" class="admin-tab-btn px-3.5 h-9 rounded-lg text-xs font-medium glass text-zinc-300">Customers</button>
           </div>
         </div>
@@ -272,6 +273,18 @@
         <!-- Admin Orders -->
         <div id="admin-tab-orders" class="hidden">
           <div id="adminOrdersTable" class="glass rounded-xl overflow-x-auto"></div>
+        </div>
+
+        <!-- Owner Team (Resellers & Sellers) -->
+        <div id="admin-tab-team" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-200">Resellers &amp; Sellers</h3>
+              <p class="text-xs text-zinc-500">Sellers verify orders &amp; payments. Resellers get discounted pricing automatically at checkout.</p>
+            </div>
+            <button id="openAddTeamBtn" type="button" class="h-9 px-4 rounded-lg bg-blaze-500 hover:bg-blaze-400 text-black text-xs font-bold transition">+ Add Reseller / Seller</button>
+          </div>
+          <div id="ownerTeamTable" class="glass rounded-xl overflow-x-auto"></div>
         </div>
 
         <!-- Admin Customers -->
@@ -469,6 +482,44 @@
     </div>
   </div>
 
+  <!-- ADD RESELLER / SELLER MODAL (OWNER ONLY) -->
+  <div id="teamModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-6 border border-white/10">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold">Add Reseller / Seller</h3>
+        <button id="closeTeamModal" type="button" class="text-zinc-400 hover:text-white text-lg">×</button>
+      </div>
+      <form id="teamForm" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-zinc-400 mb-1">Full Name / Alias *</label>
+          <input id="tmName" required placeholder="e.g. Marco (Taga Benta)" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-zinc-400 mb-1">Email Address *</label>
+          <input id="tmEmail" type="email" required placeholder="seller@gmail.com" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-zinc-400 mb-1">Temporary Password (min 8 chars) *</label>
+          <input id="tmPass" type="password" required minlength="8" placeholder="••••••••" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-zinc-400 mb-1">Role</label>
+            <select id="tmRole" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-2.5 text-white">
+              <option value="reseller">Reseller</option>
+              <option value="seller">Seller (Taga Benta)</option>
+            </select>
+          </div>
+          <div id="tmDiscWrap">
+            <label class="block text-zinc-400 mb-1">Reseller Discount (%)</label>
+            <input id="tmDiscount" type="number" min="0" max="50" step="1" value="5" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white" />
+          </div>
+        </div>
+        <button type="submit" class="w-full h-10 rounded-lg bg-blaze-500 hover:bg-blaze-400 text-black font-bold text-sm transition">Create Account</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="pointer-events-none fixed bottom-4 right-4 z-[60] translate-y-2 opacity-0 transition-all duration-200">
     <div class="px-4 py-2.5 rounded-lg glass border border-blaze-500/40 text-xs font-medium text-white shadow-xl flex items-center gap-2">
@@ -499,12 +550,14 @@
         adminTab: 'overview',
         adminStats: null,
         adminOrders: [],
-        adminCustomers: []
+        adminCustomers: [],
+        ownerTeam: []
       };
 
       const el = (id) => document.getElementById(id);
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       const money = (n) => '₱' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const effectivePrice = (p) => { const d = (state.user && state.user.role === 'reseller') ? Number(state.user.reseller_discount_pct || 0) : 0; return Number((Number(p) * (1 - d / 100)).toFixed(2)); };
 
       let toastTimer;
       function toast(msg, err = false) {
@@ -572,7 +625,7 @@
                   <span class="font-mono font-bold text-lg text-blaze-400">K</span>
                 </div>
                 <div class="text-base font-semibold text-white">No listings published yet</div>
-                <p class="text-xs text-zinc-400 mt-1.5 max-w-md mx-auto leading-relaxed">This catalog is currently empty. Add your own CODM items, prices, and thumbnails from the Admin Dashboard — or message <a href="https://t.me/Kylehax" target="_blank" rel="noopener noreferrer" class="text-blaze-400 hover:underline">@Kylehax</a> on Telegram for inquiries.</p>
+                <p class="text-xs text-zinc-400 mt-1.5 max-w-md mx-auto leading-relaxed">This catalog is currently empty. Add your own CODM items, prices, and thumbnails from the Owner Portal — or message <a href="https://t.me/Kylehax" target="_blank" rel="noopener noreferrer" class="text-blaze-400 hover:underline">@Kylehax</a> on Telegram for inquiries.</p>
               </div>`
             : '<div class="col-span-full glass rounded-xl p-10 text-center text-sm text-zinc-500">No matching products found.</div>';
           return;
@@ -595,7 +648,7 @@
                 </div>
                 <div class="flex items-center justify-between pt-3 border-t border-white/[0.06]">
                   <div>
-                    <div class="text-lg font-bold font-mono text-white">${money(p.price)}</div>
+                    <div class="text-lg font-bold font-mono text-white">${money(effectivePrice(p.price))}</div>${(state.user && state.user.role === "reseller" && Number(state.user.reseller_discount_pct) > 0) ? `<div class="text-[10px] font-mono text-blaze-400">Reseller -${state.user.reseller_discount_pct}%</div>` : ""}
                     ${p.original_price ? `<div class="text-[11px] font-mono text-zinc-500 line-through">${money(p.original_price)}</div>` : ''}
                   </div>
                   <button type="button" data-add="${p.id}" ${out ? 'disabled' : ''}
@@ -648,7 +701,7 @@
         if (!p || p.availability === 'out_of_stock') return;
         const found = state.cart.find((c) => Number(c.productId) === Number(productId));
         if (found) found.quantity += 1;
-        else state.cart.push({ productId: p.id, name: p.name, price: Number(p.price), thumbnail: p.thumbnail_url, quantity: 1 });
+        else state.cart.push({ productId: p.id, name: p.name, price: effectivePrice(p.price), thumbnail: p.thumbnail_url, quantity: 1 });
         renderCart();
         toast(`Added ${p.name} to cart`);
       }
@@ -727,7 +780,7 @@
               <div class="mt-3 flex flex-wrap gap-2">
                 ${(o.items || []).map((i) => `<span class="text-[11px] px-2 py-1 rounded bg-white/[0.04] border border-white/[0.06]">${i.quantity}× ${esc(i.product_name)}</span>`).join('')}
               </div>
-              ${o.admin_note ? `<div class="mt-3 text-xs text-zinc-300 bg-obsidian border border-white/10 rounded-lg p-2.5"><span class="text-blaze-400 font-semibold">Admin note:</span> ${esc(o.admin_note)}</div>` : ''}
+              ${o.admin_note ? `<div class="mt-3 text-xs text-zinc-300 bg-obsidian border border-white/10 rounded-lg p-2.5"><span class="text-blaze-400 font-semibold">Owner/Staff note:</span> ${esc(o.admin_note)}</div>` : ''}
             </div>`).join('');
         } catch (err) {
           wrap.innerHTML = `<div class="glass rounded-xl p-8 text-center text-sm text-rose-400">${esc(err.message)}</div>`;
@@ -736,24 +789,41 @@
 
       // ---------- Admin Dashboard ----------
       function renderAdminAccess() {
-        const isAdmin = state.user && state.user.role === 'admin';
-        el('adminGate').classList.toggle('hidden', isAdmin);
-        el('adminDashboard').classList.toggle('hidden', !isAdmin);
-        if (isAdmin) refreshAdminData();
+        const role = state.user ? state.user.role : '';
+        const isStaff = role === 'owner' || role === 'seller';
+        const isOwner = role === 'owner';
+        el('adminGate').classList.toggle('hidden', isStaff);
+        el('adminDashboard').classList.toggle('hidden', !isStaff);
+        if (!isStaff) return;
+        el('portalHeading').textContent = isOwner ? 'Owner Dashboard' : 'Seller Orders Desk';
+        document.querySelectorAll('.admin-tab-btn').forEach((b) => {
+          const allowed = isOwner || b.dataset.adminTab === 'orders';
+          b.classList.toggle('hidden', !allowed);
+        });
+        setAdminTab(isOwner ? state.adminTab : 'orders');
+        refreshAdminData();
       }
 
       async function refreshAdminData() {
         try {
-          const [sRes, oRes, cRes, pRes] = await Promise.all([
-            api('/api/admin/stats'),
-            api('/api/admin/orders'),
-            api('/api/admin/customers'),
-            api('/api/products')
-          ]);
-          state.adminStats = sRes.stats;
-          state.adminOrders = oRes.orders || [];
-          state.adminCustomers = cRes.customers || [];
-          state.products = pRes.products || [];
+          const isOwner = state.user && state.user.role === 'owner';
+          if (isOwner) {
+            const [sRes, oRes, cRes, pRes, tRes] = await Promise.all([
+              api('/api/owner/stats'),
+              api('/api/owner/orders'),
+              api('/api/owner/customers'),
+              api('/api/products'),
+              api('/api/owner/team')
+            ]);
+            state.adminStats = sRes.stats;
+            state.adminOrders = oRes.orders || [];
+            state.adminCustomers = cRes.customers || [];
+            state.products = pRes.products || [];
+            state.ownerTeam = tRes.team || [];
+          } else {
+            const oRes = await api('/api/owner/orders');
+            state.adminOrders = oRes.orders || [];
+          }
           renderAdminViews();
         } catch (err) {
           toast(err.message, true);
@@ -767,7 +837,8 @@
           ['Total Orders', st.totalOrders ?? 0, 'text-white'],
           ['Pending Proofs', st.pendingPayments ?? 0, 'text-amber-400'],
           ['Customers', st.totalCustomers ?? 0, 'text-white'],
-          ['Products', st.totalProducts ?? 0, 'text-white']
+          ['Products', st.totalProducts ?? 0, 'text-white'],
+          ['Team', st.totalTeam ?? state.ownerTeam.length, 'text-blaze-400']
         ].map(([label, val, cls]) => `
           <div class="glass rounded-xl p-4">
             <div class="text-[11px] uppercase tracking-wider text-zinc-500 font-mono">${label}</div>
@@ -837,6 +908,20 @@
               </tr>`).join('')}</tbody>
           </table>` : '<div class="p-10 text-center text-xs text-zinc-500">No customer orders yet.</div>';
 
+        // Owner Team Table (Resellers & Sellers)
+        el('ownerTeamTable').innerHTML = state.ownerTeam.length ? `
+          <table class="w-full text-xs text-left">
+            <thead class="text-zinc-500 border-b border-white/10"><tr><th class="p-3">Name</th><th class="p-3">Email</th><th class="p-3">Role</th><th class="p-3">Discount</th><th class="p-3 text-right">Actions</th></tr></thead>
+            <tbody>${state.ownerTeam.map((m) => `
+              <tr class="border-b border-white/[0.05]">
+                <td class="p-3 font-medium text-white">${esc(m.name)}</td>
+                <td class="p-3 text-zinc-400">${esc(m.email)}</td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${m.role==='reseller'?'bg-blaze-500/15 text-blaze-400 border-blaze-500/30':'bg-sky-500/15 text-sky-400 border-sky-500/30'}">${esc(m.role.toUpperCase())}</span></td>
+                <td class="p-3 font-mono text-zinc-300">${m.role==='reseller' ? m.reseller_discount_pct + '%' : '—'}</td>
+                <td class="p-3 text-right"><button data-del-team="${m.id}" class="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-400">Remove</button></td>
+              </tr>`).join('')}</tbody>
+          </table>` : '<div class="p-10 text-center text-xs text-zinc-500">No resellers or sellers added yet.</div>';
+
         // Admin Customers Table
         el('adminCustomersTable').innerHTML = state.adminCustomers.length ? `
           <table class="w-full text-xs text-left">
@@ -854,7 +939,7 @@
 
       function setAdminTab(tab) {
         state.adminTab = tab;
-        ['overview', 'products', 'orders', 'customers'].forEach((t) => el('admin-tab-' + t).classList.toggle('hidden', t !== tab));
+        ['overview', 'products', 'orders', 'team', 'customers'].forEach((t) => el('admin-tab-' + t).classList.toggle('hidden', t !== tab));
         document.querySelectorAll('.admin-tab-btn').forEach((b) => {
           const active = b.dataset.adminTab === tab;
           b.className = 'admin-tab-btn px-3.5 h-9 rounded-lg text-xs transition ' + (active ? 'font-semibold bg-blaze-500 text-black' : 'font-medium glass text-zinc-300');
@@ -864,7 +949,7 @@
       function updateAuthBtn() {
         const btn = el('authBtn');
         if (state.user) {
-          btn.textContent = state.user.role === 'admin' ? 'Admin (Sign Out)' : `${state.user.name.split(' ')[0]} · Out`;
+          btn.textContent = state.user.role === 'owner' ? 'Owner · Sign Out' : state.user.role === 'seller' ? 'Seller · Out' : state.user.role === 'reseller' ? 'Reseller · Out' : `${state.user.name.split(' ')[0]} · Out`;
           btn.className = 'h-9 px-3 rounded-lg glass hover:border-white/20 text-zinc-200 text-xs font-medium transition';
         } else {
           btn.textContent = 'Sign In';
@@ -1025,7 +1110,7 @@
       el('adminLoginForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
-          const data = await api('/api/auth/admin-login', {
+          const data = await api('/api/auth/owner-login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: el('adminEmail').value, password: el('adminPassword').value })
@@ -1033,7 +1118,7 @@
           state.user = data.user;
           updateAuthBtn();
           renderAdminAccess();
-          toast('Admin access granted.');
+          toast(state.user.role === 'owner' ? 'Owner access granted.' : 'Seller desk opened.');
         } catch (err) {
           toast(err.message, true);
         }
@@ -1065,7 +1150,7 @@
         if (el('apThumb').files[0]) fd.append('thumbnail', el('apThumb').files[0]);
 
         try {
-          await api(id ? `/api/admin/products/${id}` : '/api/admin/products', { method: id ? 'PUT' : 'POST', body: fd });
+          await api(id ? `/api/owner/products/${id}` : '/api/owner/products', { method: id ? 'PUT' : 'POST', body: fd });
           el('adminProductModal').classList.add('hidden');
           toast(id ? 'Product updated.' : 'Product added.');
           refreshAdminData();
@@ -1093,7 +1178,7 @@
           el('adminProductModal').classList.remove('hidden');
         } else if (delBtn) {
           try {
-            await api(`/api/admin/products/${delBtn.dataset.delProd}`, { method: 'DELETE' });
+            await api(`/api/owner/products/${delBtn.dataset.delProd}`, { method: 'DELETE' });
             toast('Product deleted.');
             refreshAdminData();
             renderProducts();
@@ -1111,7 +1196,7 @@
         } else if (payBtn) {
           const [id, status] = payBtn.dataset.payAction.split(':');
           try {
-            await api(`/api/admin/orders/${id}`, {
+            await api(`/api/owner/orders/${id}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ paymentStatus: status })
@@ -1125,7 +1210,7 @@
       el('adminOrdersTable').addEventListener('change', async (e) => {
         if (e.target.dataset.orderStatus) {
           try {
-            await api(`/api/admin/orders/${e.target.dataset.orderStatus}`, {
+            await api(`/api/owner/orders/${e.target.dataset.orderStatus}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ orderStatus: e.target.value })
@@ -1136,6 +1221,37 @@
         }
       });
 
+      el('openAddTeamBtn').addEventListener('click', () => { el('teamForm').reset(); el('tmDiscWrap').classList.remove('hidden'); el('teamModal').classList.remove('hidden'); });
+      el('closeTeamModal').addEventListener('click', () => el('teamModal').classList.add('hidden'));
+      el('tmRole').addEventListener('change', (e) => el('tmDiscWrap').classList.toggle('hidden', e.target.value !== 'reseller'));
+      el('teamForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/owner/team', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: el('tmName').value.trim(),
+              email: el('tmEmail').value.trim(),
+              password: el('tmPass').value,
+              role: el('tmRole').value,
+              resellerDiscountPct: Number(el('tmDiscount').value) || 0
+            })
+          });
+          el('teamModal').classList.add('hidden');
+          toast('Team member added.');
+          refreshAdminData();
+        } catch (err) { toast(err.message, true); }
+      });
+      el('ownerTeamTable').addEventListener('click', async (e) => {
+        const del = e.target.closest('[data-del-team]');
+        if (!del) return;
+        try {
+          await api(`/api/owner/team/${del.dataset.delTeam}`, { method: 'DELETE' });
+          toast('Team member removed.');
+          refreshAdminData();
+        } catch (err) { toast(err.message, true); }
+      });
       el('closeProofModal').addEventListener('click', () => el('proofModal').classList.add('hidden'));
 
       // ---------- Init ----------
