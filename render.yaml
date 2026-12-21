@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: kylehax-vault
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node db/seed.js && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_SSL
+        value: "true"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kylehax-db
+          property: connectionString
+      - key: APP_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_NAME
+        value: KYLEHAX Admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GCASH_ACCOUNT_NAME
+        sync: false
+      - key: GCASH_ACCOUNT_NUMBER
+        sync: false
+      - key: MAYA_ACCOUNT_NAME
+        sync: false
+      - key: MAYA_ACCOUNT_NUMBER
+        sync: false
+
+databases:
+  - name: kylehax-db
+    databaseName: codm_marketplace
+    user: codm_admin
+    plan: free
