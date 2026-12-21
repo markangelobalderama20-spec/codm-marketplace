@@ -131,6 +131,44 @@ async function getMaintenanceSetting() {
   return { enabled: false, message: 'We are currently performing scheduled updates. Please check back shortly or message @Kylehax on Telegram.' };
 }
 
+
+const DURATION_MULTIPLIERS = {
+  '1 Day': 1,
+  '2 Days': 2,
+  '3 Days': 3,
+  '7 Days': 7,
+  '15 Days': 15,
+  '30 Days': 30,
+  '60 Days': 60,
+  '90 Days': 90,
+  'Unlimited Days': 100
+};
+
+async function sendTelegramChannelNotice(order, itemsList) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHANNEL_ID;
+  if (!token || !chatId) return;
+  try {
+    const itemLines = (itemsList || []).map(i => `• ${i.quantity}× ${i.product_name}`).join('\n');
+    const text = [
+      '✅ BUY SUCCESSFUL — KYLEHAX Vault',
+      `Order: ${order.order_code}`,
+      `Buyer: ${order.player_uid}${order.player_ign ? ` (${order.player_ign})` : ''}`,
+      `Amount: ₱${Number(order.total_amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      `Payment: ${order.payment_method}`,
+      itemLines ? `Items:\n${itemLines}` : ''
+    ].filter(Boolean).join('\n');
+
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true })
+    });
+  } catch (err) {
+    console.warn('Telegram notification failed:', err.message);
+  }
+}
+
 app.get('/api/config', async (_req, res) => {
   const maintenance = await getMaintenanceSetting();
   res.json({
@@ -339,17 +377,21 @@ app.post('/api/orders', requireAuth, upload.single('proof'), async (req, res) =>
     const verifiedItems = [];
     for (const item of parsedItems) {
       const pid = Number(item.productId);
-      const qty = Math.max(1, Math.min(20, Number(item.quantity) || 1));
+      const qty = Math.max(1, Math.min(50, Number(item.quantity) || 1));
+      const duration = DURATION_MULTIPLIERS[item.duration] ? item.duration : '1 Day';
+      const durMult = DURATION_MULTIPLIERS[duration];
+      const devices = Math.max(1, Math.min(20, Number(item.devices) || 1));
       const pRes = await client.query('SELECT * FROM products WHERE id = $1 FOR SHARE', [pid]);
       if (pRes.rows.length === 0) throw new Error('One of the items in your cart no longer exists.');
       const product = pRes.rows[0];
       if (product.availability === 'out_of_stock') throw new Error(`${product.name} is currently out of stock.`);
       if (product.availability === 'maintenance') throw new Error(`${product.name} is currently under maintenance.`);
 
-      const rawPrice = Number(product.price);
+      const rawPrice = Number(product.price) * durMult * devices;
       const unitPrice = Number((rawPrice * (1 - discountPct / 100)).toFixed(2));
+      const itemLabel = `${product.name} (${duration} · ${devices} ${devices === 1 ? 'Device' : 'Devices'})`;
       serverTotal += unitPrice * qty;
-      verifiedItems.push({ productId: product.id, name: product.name, unitPrice, quantity: qty });
+      verifiedItems.push({ productId: product.id, name: itemLabel, unitPrice, quantity: qty });
     }
 
     const uploadResult = await uploadBufferToCloudinary(req.file.buffer, 'codm-marketplace/proofs');
@@ -602,7 +644,12 @@ app.patch('/api/owner/orders/:id', requireStaff, async (req, res) => {
         id
       ]
     );
-    res.json({ order: updated.rows[0] });
+    const updatedOrder = updated.rows[0];
+    if ((codeJustSent || paymentStatus === 'approved') && curr.payment_status !== 'approved') {
+      const itemsForTg = await db.query('SELECT product_name, quantity FROM order_items WHERE order_id = $1', [id]);
+      sendTelegramChannelNotice(updatedOrder, itemsForTg.rows);
+    }
+    res.json({ order: updatedOrder });
   } catch (err) {
     res.status(500).json({ error: 'Failed to update order.' });
   }
