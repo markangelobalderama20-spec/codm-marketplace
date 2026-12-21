@@ -177,11 +177,8 @@
           <div class="flex flex-wrap items-center gap-2">
             <input id="searchInput" type="search" placeholder="Search CP, pass, bundle..."
               class="h-9 w-full sm:w-56 rounded-lg bg-charcoal border border-white/10 px-3 text-xs text-white placeholder-zinc-500 focus:border-blaze-500 focus:outline-none" />
-            <div class="flex items-center gap-1" id="categoryFilters">
+            <div class="flex flex-wrap items-center gap-1" id="categoryFilters">
               <button data-cat="All" class="cat-btn px-3 h-9 rounded-lg text-xs font-medium bg-blaze-500 text-black transition">All</button>
-              <button data-cat="CP Bundles" class="cat-btn px-3 h-9 rounded-lg text-xs font-medium glass text-zinc-300 hover:text-white transition">CP Bundles</button>
-              <button data-cat="Battle Pass" class="cat-btn px-3 h-9 rounded-lg text-xs font-medium glass text-zinc-300 hover:text-white transition">Battle Pass</button>
-              <button data-cat="Passes" class="cat-btn px-3 h-9 rounded-lg text-xs font-medium glass text-zinc-300 hover:text-white transition">Passes</button>
             </div>
           </div>
         </div>
@@ -429,11 +426,7 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-zinc-400 mb-1">Category</label>
-            <select id="apCategory" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-2.5 text-white">
-              <option>CP Bundles</option>
-              <option>Battle Pass</option>
-              <option>Passes</option>
-            </select>
+            <input id="apCategory" type="text" placeholder="e.g. Keys, Load, Accounts" value="General" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
           </div>
           <div>
             <label class="block text-zinc-400 mb-1">Availability</label>
@@ -608,8 +601,17 @@
         if (view === 'admin') renderAdminAccess();
       }
 
+      function renderCategoryFilters() {
+        const cats = ['All', ...new Set(state.products.map(p => (p.category || '').trim()).filter(Boolean))];
+        if (!cats.includes(state.category)) state.category = 'All';
+        el('categoryFilters').innerHTML = cats.map(c =>
+          `<button data-cat="${esc(c)}" class="cat-btn px-3 h-9 rounded-lg text-xs font-medium transition ${state.category === c ? 'bg-blaze-500 text-black' : 'glass text-zinc-300 hover:text-white'}">${esc(c)}</button>`
+        ).join('');
+      }
+
       // ---------- Storefront ----------
       function renderProducts() {
+        renderCategoryFilters();
         const q = state.search.toLowerCase().trim();
         const filtered = state.products.filter((p) => {
           const catOk = state.category === 'All' || p.category === state.category;
@@ -780,6 +782,18 @@
               <div class="mt-3 flex flex-wrap gap-2">
                 ${(o.items || []).map((i) => `<span class="text-[11px] px-2 py-1 rounded bg-white/[0.04] border border-white/[0.06]">${i.quantity}× ${esc(i.product_name)}</span>`).join('')}
               </div>
+              ${o.delivery_code ? `
+              <div class="mt-3 rounded-xl bg-emerald-500/10 border border-emerald-500/35 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-semibold">Key / Code Delivered</div>
+                  <div class="font-mono text-sm font-bold text-white mt-0.5 select-all">${esc(o.delivery_code)}</div>
+                </div>
+                <button type="button" data-copy-code="${esc(o.delivery_code)}" class="h-8 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold transition">Copy Code</button>
+              </div>` : o.payment_status === 'pending' ? `
+              <div class="mt-3 rounded-lg bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-[11px] text-amber-300">
+                Receipt sent to owner. Your key/code will appear here once payment is confirmed.
+              </div>` : ''}
+              ${o.proof_url ? `<div class="mt-2.5"><button type="button" data-view-receipt="${esc(o.proof_url)}" data-receipt-label="${esc(o.order_code)}" class="text-[11px] text-zinc-400 hover:text-blaze-400 underline">View uploaded payment receipt</button></div>` : ''}
               ${o.admin_note ? `<div class="mt-3 text-xs text-zinc-300 bg-obsidian border border-white/10 rounded-lg p-2.5"><span class="text-blaze-400 font-semibold">Owner/Staff note:</span> ${esc(o.admin_note)}</div>` : ''}
             </div>`).join('');
         } catch (err) {
@@ -883,7 +897,7 @@
         // Admin Orders Table
         el('adminOrdersTable').innerHTML = state.adminOrders.length ? `
           <table class="w-full text-xs text-left">
-            <thead class="text-zinc-500 border-b border-white/10"><tr><th class="p-3">Order</th><th class="p-3">Customer / UID</th><th class="p-3">Payment Proof</th><th class="p-3">Verify</th><th class="p-3">Fulfillment</th></tr></thead>
+            <thead class="text-zinc-500 border-b border-white/10"><tr><th class="p-3">Order</th><th class="p-3">Customer / UID</th><th class="p-3">Payment Proof</th><th class="p-3">Key / Code (Send to Buyer)</th><th class="p-3">Verify &amp; Status</th></tr></thead>
             <tbody>${state.adminOrders.map((o) => `
               <tr class="border-b border-white/[0.05]">
                 <td class="p-3"><div class="font-mono font-bold">${esc(o.order_code)}</div><div class="font-mono text-blaze-400">${money(o.total_amount)}</div></td>
@@ -892,18 +906,26 @@
                   <div class="text-zinc-300">${esc(o.payment_method)} · <span class="font-mono">${esc(o.reference_number)}</span></div>
                   <button data-view-proof="${esc(o.proof_url)}" data-proof-label="${esc(o.order_code)}" class="text-blaze-400 hover:underline mt-0.5">View Screenshot</button>
                 </td>
-                <td class="p-3 space-x-1 whitespace-nowrap">
-                  <div class="mb-1.5">${statusBadge(o.payment_status)}</div>
-                  <button data-pay-action="${o.id}:approved" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold">Approve</button>
-                  <button data-pay-action="${o.id}:rejected" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-semibold">Reject</button>
+                <td class="p-3 min-w-[220px]">
+                  <div class="flex flex-col gap-1.5">
+                    <input id="code-input-${o.id}" type="text" value="${esc(o.delivery_code || '')}" placeholder="Paste key/code from x10..." class="h-8 w-full rounded bg-obsidian border border-white/10 px-2.5 font-mono text-[11px] text-white focus:border-blaze-500 focus:outline-none" />
+                    <button type="button" data-send-code="${o.id}" class="h-7 px-2.5 rounded bg-blaze-500 hover:bg-blaze-400 text-black text-[11px] font-bold transition">
+                      ${o.delivery_code ? 'Update &amp; Resend Code' : 'Confirm &amp; Send Code'}
+                    </button>
+                  </div>
                 </td>
-                <td class="p-3">
-                  <select data-order-status="${o.id}" class="h-8 rounded bg-obsidian border border-white/10 px-2 text-xs text-white">
-                    <option value="pending_verification" ${o.order_status==='pending_verification'?'selected':''}>Pending Verification</option>
-                    <option value="processing" ${o.order_status==='processing'?'selected':''}>Processing</option>
-                    <option value="completed" ${o.order_status==='completed'?'selected':''}>Completed</option>
-                    <option value="cancelled" ${o.order_status==='cancelled'?'selected':''}>Cancelled</option>
-                  </select>
+                <td class="p-3 space-y-1.5 whitespace-nowrap">
+                  <div class="flex items-center gap-1">${statusBadge(o.payment_status)} ${statusBadge(o.order_status)}</div>
+                  <div class="flex items-center gap-1">
+                    <button data-pay-action="${o.id}:approved" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold">Approve</button>
+                    <button data-pay-action="${o.id}:rejected" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-semibold">Reject</button>
+                    <select data-order-status="${o.id}" class="h-7 rounded bg-obsidian border border-white/10 px-1.5 text-[11px] text-white">
+                      <option value="pending_verification" ${o.order_status==='pending_verification'?'selected':''}>Pending</option>
+                      <option value="processing" ${o.order_status==='processing'?'selected':''}>Processing</option>
+                      <option value="completed" ${o.order_status==='completed'?'selected':''}>Completed</option>
+                      <option value="cancelled" ${o.order_status==='cancelled'?'selected':''}>Cancelled</option>
+                    </select>
+                  </div>
                 </td>
               </tr>`).join('')}</tbody>
           </table>` : '<div class="p-10 text-center text-xs text-zinc-500">No customer orders yet.</div>';
@@ -963,15 +985,11 @@
         b.addEventListener('click', () => switchView(b.dataset.nav));
       });
       el('searchInput').addEventListener('input', (e) => { state.search = e.target.value; renderProducts(); });
-      document.querySelectorAll('.cat-btn').forEach((b) => {
-        b.addEventListener('click', () => {
-          state.category = b.dataset.cat;
-          document.querySelectorAll('.cat-btn').forEach((x) => {
-            x.className = 'cat-btn px-3 h-9 rounded-lg text-xs font-medium transition ' +
-              (x === b ? 'bg-blaze-500 text-black' : 'glass text-zinc-300 hover:text-white');
-          });
-          renderProducts();
-        });
+      el('categoryFilters').addEventListener('click', (e) => {
+        const b = e.target.closest('.cat-btn');
+        if (!b) return;
+        state.category = b.dataset.cat;
+        renderProducts();
       });
 
       el('productGrid').addEventListener('click', (e) => {
@@ -1126,6 +1144,23 @@
 
       document.querySelectorAll('.admin-tab-btn').forEach((b) => b.addEventListener('click', () => setAdminTab(b.dataset.adminTab)));
       el('gotoPendingOrders').addEventListener('click', () => setAdminTab('orders'));
+      el('myOrdersList').addEventListener('click', (e) => {
+        const copyBtn = e.target.closest('[data-copy-code]');
+        const recBtn = e.target.closest('[data-view-receipt]');
+        if (copyBtn) {
+          const code = copyBtn.dataset.copyCode;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(() => toast('Code copied!'));
+          } else {
+            const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select();
+            document.execCommand('copy'); document.body.removeChild(ta); toast('Code copied!');
+          }
+        } else if (recBtn) {
+          el('proofModalTitle').textContent = `Payment Receipt — ${recBtn.dataset.receiptLabel}`;
+          el('proofModalImg').src = recBtn.dataset.viewReceipt;
+          el('proofModal').classList.remove('hidden');
+        }
+      });
       el('refreshOrdersBtn').addEventListener('click', loadMyOrders);
 
       el('openAddProductBtn').addEventListener('click', () => {
@@ -1187,8 +1222,25 @@
       });
 
       el('adminOrdersTable').addEventListener('click', async (e) => {
+        const sendBtn = e.target.closest('[data-send-code]');
         const payBtn = e.target.closest('[data-pay-action]');
         const proofBtn = e.target.closest('[data-view-proof]');
+        if (sendBtn) {
+          const id = sendBtn.dataset.sendCode;
+          const inp = el('code-input-' + id);
+          const code = inp ? inp.value.trim() : '';
+          if (!code) return toast('Paste the key/code first before sending.', true);
+          try {
+            await api(`/api/owner/orders/${id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ deliveryCode: code, paymentStatus: 'approved', orderStatus: 'completed' })
+            });
+            toast('Order confirmed & code sent to buyer!');
+            refreshAdminData();
+          } catch (err) { toast(err.message, true); }
+          return;
+        }
         if (proofBtn) {
           el('proofModalTitle').textContent = `Proof — ${proofBtn.dataset.proofLabel}`;
           el('proofModalImg').src = proofBtn.dataset.viewProof;
