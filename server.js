@@ -104,11 +104,10 @@ if (googleConfigured) {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB max for phone gallery photos
   fileFilter: (_req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-    if (!allowed.includes(file.mimetype)) {
-      return cb(new Error('Only JPG, PNG, WebP, or GIF images are allowed.'));
+    if (!file.mimetype || !file.mimetype.startsWith('image/')) {
+      return cb(new Error('Please select a valid image file from your gallery.'));
     }
     cb(null, true);
   }
@@ -124,8 +123,18 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.get('/api/config', (_req, res) => {
+async function getMaintenanceSetting() {
+  try {
+    const r = await db.query(`SELECT value FROM store_settings WHERE key = 'maintenance'`);
+    if (r.rows.length > 0 && r.rows[0].value) return r.rows[0].value;
+  } catch (_e) {}
+  return { enabled: false, message: 'We are currently performing scheduled updates. Please check back shortly or message @Kylehax on Telegram.' };
+}
+
+app.get('/api/config', async (_req, res) => {
+  const maintenance = await getMaintenanceSetting();
   res.json({
+    maintenance,
     googleOAuthEnabled: googleConfigured,
     telegramHandle: (process.env.TELEGRAM_HANDLE || 'Kylehax').replace(/^@/, ''),
     payments: {
@@ -292,6 +301,12 @@ app.get('/api/products', async (_req, res) => {
 
 // ---------- Customer & Reseller Orders ----------
 app.post('/api/orders', requireAuth, upload.single('proof'), async (req, res) => {
+  if (req.session.role !== 'owner') {
+    const maint = await getMaintenanceSetting();
+    if (maint && maint.enabled) {
+      return res.status(503).json({ error: 'Store is currently under maintenance. Please try again later.' });
+    }
+  }
   const client = await db.pool.connect();
   try {
     const { playerUid, playerIgn, paymentMethod, referenceNumber, items } = req.body;
@@ -329,6 +344,7 @@ app.post('/api/orders', requireAuth, upload.single('proof'), async (req, res) =>
       if (pRes.rows.length === 0) throw new Error('One of the items in your cart no longer exists.');
       const product = pRes.rows[0];
       if (product.availability === 'out_of_stock') throw new Error(`${product.name} is currently out of stock.`);
+      if (product.availability === 'maintenance') throw new Error(`${product.name} is currently under maintenance.`);
 
       const rawPrice = Number(product.price);
       const unitPrice = Number((rawPrice * (1 - discountPct / 100)).toFixed(2));
@@ -419,6 +435,25 @@ app.get('/api/owner/stats', requireOwner, async (_req, res) => {
   }
 });
 
+// Maintenance Mode Toggle (OWNER ONLY)
+app.patch('/api/owner/maintenance', requireOwner, async (req, res) => {
+  try {
+    const enabled = Boolean(req.body.enabled);
+    const message = String(req.body.message || 'We are currently performing scheduled updates. Please check back shortly or message @Kylehax on Telegram.').trim();
+    const val = { enabled, message };
+    await db.query(
+      `INSERT INTO store_settings (key, value, updated_at)
+       VALUES ('maintenance', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify(val)]
+    );
+    res.json({ maintenance: val });
+  } catch (err) {
+    console.error('Maintenance update error:', err);
+    res.status(500).json({ error: err.message || 'Failed to update maintenance mode.' });
+  }
+});
+
 // Products CRUD (OWNER ONLY)
 app.post('/api/owner/products', requireOwner, upload.single('thumbnail'), async (req, res) => {
   try {
@@ -446,13 +481,14 @@ app.post('/api/owner/products', requireOwner, upload.single('thumbnail'), async 
         originalPrice ? Number(originalPrice) : null,
         finalThumb,
         publicId,
-        ['in_stock', 'low_stock', 'out_of_stock'].includes(availability) ? availability : 'in_stock',
+        ['in_stock', 'low_stock', 'maintenance', 'out_of_stock'].includes(availability) ? availability : 'in_stock',
         badge ? String(badge).trim().toUpperCase() : null
       ]
     );
     res.status(201).json({ product: result.rows[0] });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to create product.' });
+    console.error('Create product error:', err);
+    res.status(500).json({ error: err.message || 'Failed to create product.' });
   }
 });
 
@@ -485,14 +521,15 @@ app.put('/api/owner/products/:id', requireOwner, upload.single('thumbnail'), asy
         req.body.originalPrice !== undefined ? (req.body.originalPrice ? Number(req.body.originalPrice) : null) : current.original_price,
         finalThumb,
         publicId,
-        ['in_stock', 'low_stock', 'out_of_stock'].includes(req.body.availability) ? req.body.availability : current.availability,
+        ['in_stock', 'low_stock', 'maintenance', 'out_of_stock'].includes(req.body.availability) ? req.body.availability : current.availability,
         req.body.badge !== undefined ? (req.body.badge ? String(req.body.badge).trim().toUpperCase() : null) : current.badge,
         id
       ]
     );
     res.json({ product: result.rows[0] });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update product.' });
+    console.error('Update product error:', err);
+    res.status(500).json({ error: err.message || 'Failed to update product.' });
   }
 });
 
