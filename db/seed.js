@@ -14,34 +14,44 @@ async function runSeed() {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   await db.query(schemaSql);
-  console.log('Database schema verified.');
 
-  // 2. Seed initial admin user from environment variables
-  const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD || '';
-  const adminName = process.env.ADMIN_NAME || 'KYLEHAX Admin';
+  // 2. Safe migration for existing databases that still have role='admin'
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reseller_discount_pct NUMERIC(5,2) NOT NULL DEFAULT 0`);
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by INTEGER REFERENCES users(id) ON DELETE SET NULL`);
+  await db.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS handled_by INTEGER REFERENCES users(id) ON DELETE SET NULL`);
 
-  if (adminEmail && adminPassword) {
-    const existingAdmin = await db.query('SELECT id FROM users WHERE email = $1', [adminEmail]);
-    const passwordHash = await bcrypt.hash(adminPassword, 12);
-    if (existingAdmin.rows.length === 0) {
+  // Drop old CHECK constraint if present, convert 'admin' -> 'owner', re-add new constraint
+  await db.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`);
+  await db.query(`UPDATE users SET role = 'owner' WHERE role = 'admin'`);
+  await db.query(`ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('customer', 'reseller', 'seller', 'owner'))`);
+  console.log('Database schema & owner/team migration verified.');
+
+  // 3. Seed or verify Owner account (supports OWNER_EMAIL/OWNER_PASSWORD or legacy ADMIN_EMAIL/ADMIN_PASSWORD)
+  const ownerEmail = (process.env.OWNER_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const ownerPassword = process.env.OWNER_PASSWORD || process.env.ADMIN_PASSWORD || '';
+  const ownerName = process.env.OWNER_NAME || process.env.ADMIN_NAME || 'KYLEHAX Owner';
+
+  if (ownerEmail && ownerPassword) {
+    const existing = await db.query('SELECT id FROM users WHERE email = $1', [ownerEmail]);
+    const passwordHash = await bcrypt.hash(ownerPassword, 12);
+    if (existing.rows.length === 0) {
       await db.query(
-        `INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, 'admin')`,
-        [adminEmail, adminName, passwordHash]
+        `INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, 'owner')`,
+        [ownerEmail, ownerName, passwordHash]
       );
-      console.log(`Seeded admin account: ${adminEmail}`);
+      console.log(`Seeded owner account: ${ownerEmail}`);
     } else {
       await db.query(
-        `UPDATE users SET role = 'admin', password_hash = $1 WHERE email = $2`,
-        [passwordHash, adminEmail]
+        `UPDATE users SET role = 'owner', password_hash = $1 WHERE email = $2`,
+        [passwordHash, ownerEmail]
       );
-      console.log(`Verified admin account: ${adminEmail}`);
+      console.log(`Verified owner account: ${ownerEmail}`);
     }
   } else {
-    console.warn('ADMIN_EMAIL or ADMIN_PASSWORD not set. Admin account was not seeded.');
+    console.warn('OWNER_EMAIL/ADMIN_EMAIL or password not set. Owner account was not seeded.');
   }
 
-  console.log('Catalog left empty by default. Add your own products from the Admin Dashboard.');
+  console.log('Catalog starts empty. Owner can add products, resellers, and sellers from the Owner Portal.');
 }
 
 runSeed()

@@ -1,4 +1,4 @@
--- CODM Digital Marketplace PostgreSQL Schema
+-- KYLEHAX Vault — CODM Digital Marketplace PostgreSQL Schema
 
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
@@ -7,7 +7,9 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(160) NOT NULL,
   avatar_url TEXT,
   password_hash TEXT,
-  role VARCHAR(20) NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'admin')),
+  role VARCHAR(20) NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'reseller', 'seller', 'owner')),
+  reseller_discount_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (reseller_discount_pct >= 0 AND reseller_discount_pct <= 50),
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -39,6 +41,7 @@ CREATE TABLE IF NOT EXISTS orders (
   proof_public_id VARCHAR(255),
   payment_status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'approved', 'rejected')),
   order_status VARCHAR(30) NOT NULL DEFAULT 'pending_verification' CHECK (order_status IN ('pending_verification', 'processing', 'completed', 'cancelled')),
+  handled_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   admin_note TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -53,7 +56,6 @@ CREATE TABLE IF NOT EXISTS order_items (
   quantity INTEGER NOT NULL CHECK (quantity > 0)
 );
 
--- Store Express sessions persistently in PostgreSQL
 CREATE TABLE IF NOT EXISTS user_sessions (
   sid VARCHAR NOT NULL COLLATE "default" PRIMARY KEY,
   sess JSON NOT NULL,
