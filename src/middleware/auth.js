@@ -1,10 +1,3 @@
-/**
- * Strict role-based authorization middleware:
- * - owner: full control (products, orders, customers, team/resellers/sellers)
- * - seller (taga benta): can view orders, verify GCash/Maya payments, update order status
- * - reseller: customer checkout with owner-assigned reseller discount %
- * - customer: standard buyer
- */
 function requireAuth(req, res, next) {
   if (!req.session || !req.session.userId) {
     return res.status(401).json({ error: 'Authentication required. Please sign in.' });
