@@ -374,12 +374,12 @@
       <form id="checkoutForm" class="space-y-4 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-zinc-400 mb-1">CODM Player UID *</label>
-            <input id="chkUid" required placeholder="e.g. 6748392019283" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
+            <label class="block text-zinc-400 mb-1">Telegram Username *</label>
+            <input id="chkUid" required placeholder="e.g. @yourusername" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
           </div>
           <div>
-            <label class="block text-zinc-400 mb-1">In-Game Name (IGN)</label>
-            <input id="chkIgn" placeholder="Optional" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
+            <label class="block text-zinc-400 mb-1">Telegram Display Name</label>
+            <input id="chkIgn" placeholder="Optional (name sa TG)" class="w-full h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-white focus:border-blaze-500 focus:outline-none" />
           </div>
         </div>
 
@@ -839,7 +839,7 @@
                 <span class="font-mono text-sm font-bold text-blaze-400">${money(o.total_amount)}</span>
               </div>
               <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div><span class="text-zinc-500">Player UID:</span> <span class="font-mono text-zinc-200">${esc(o.player_uid)}</span></div>
+                <div><span class="text-zinc-500">Telegram:</span> <span class="font-mono text-zinc-200">${esc(o.player_uid)}</span></div>
                 <div><span class="text-zinc-500">Payment:</span> <span class="text-zinc-200">${esc(o.payment_method)} · ${esc(o.reference_number)}</span></div>
                 <div class="sm:text-right"><span class="text-zinc-500">${new Date(o.created_at).toLocaleString()}</span></div>
               </div>
@@ -962,11 +962,11 @@
         // Admin Orders Table
         el('adminOrdersTable').innerHTML = state.adminOrders.length ? `
           <table class="w-full text-xs text-left">
-            <thead class="text-zinc-500 border-b border-white/10"><tr><th class="p-3">Order</th><th class="p-3">Customer / UID</th><th class="p-3">Payment Proof</th><th class="p-3">Key / Code (Send to Buyer)</th><th class="p-3">Verify &amp; Status</th></tr></thead>
+            <thead class="text-zinc-500 border-b border-white/10"><tr><th class="p-3">Order</th><th class="p-3">Customer / Telegram</th><th class="p-3">Payment Proof</th><th class="p-3">Key / Code (Send to Buyer)</th><th class="p-3">Verify &amp; Status</th></tr></thead>
             <tbody>${state.adminOrders.map((o) => `
               <tr class="border-b border-white/[0.05]">
                 <td class="p-3"><div class="font-mono font-bold">${esc(o.order_code)}</div><div class="font-mono text-blaze-400">${money(o.total_amount)}</div></td>
-                <td class="p-3"><div>${esc(o.customer_name || o.customer_email)}</div><div class="font-mono text-zinc-500">UID: ${esc(o.player_uid)}</div></td>
+                <td class="p-3"><div>${esc(o.customer_name || o.customer_email)}</div><div class="font-mono text-zinc-400">TG: ${esc(o.player_uid)}${o.player_ign ? ` (${esc(o.player_ign)})` : ``}</div></td>
                 <td class="p-3">
                   <div class="text-zinc-300">${esc(o.payment_method)} · <span class="font-mono">${esc(o.reference_number)}</span></div>
                   <button data-view-proof="${esc(o.proof_url)}" data-proof-label="${esc(o.order_code)}" class="text-blaze-400 hover:underline mt-0.5">View Screenshot</button>
