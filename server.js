@@ -14,21 +14,15 @@ const multer = require('multer');
 
 const db = require('./src/config/db');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('./src/config/cloudinary');
-const { requireAuth, requireAdmin } = require('./src/middleware/auth');
+const { requireAuth, requireOwner, requireStaff } = require('./src/middleware/auth');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
-// Trust Render's reverse proxy for secure cookies & rate limiting
 app.set('trust proxy', 1);
 
-// ---------- Security Middleware ----------
-app.use(
-  helmet({
-    contentSecurityPolicy: false // Allow Tailwind CDN, fonts, and Cloudinary images cleanly
-  })
-);
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: process.env.APP_URL || true, credentials: true }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -41,7 +35,6 @@ const authLimiter = rateLimit({
   message: { error: 'Too many authentication attempts. Please wait 15 minutes.' }
 });
 
-// ---------- Persistent Sessions (PostgreSQL) ----------
 app.use(
   session({
     store: new pgSession({
@@ -57,12 +50,11 @@ app.use(
       httpOnly: true,
       sameSite: 'lax',
       secure: isProd,
-      maxAge: 1000 * 60 * 60 * 24 * 7 // 7 days
+      maxAge: 1000 * 60 * 60 * 24 * 7
     }
   })
 );
 
-// ---------- Google OAuth 2.0 (Passport) ----------
 const googleConfigured = Boolean(
   process.env.GOOGLE_CLIENT_ID &&
   process.env.GOOGLE_CLIENT_SECRET &&
@@ -80,17 +72,17 @@ if (googleConfigured) {
       },
       async (_accessToken, _refreshToken, profile, done) => {
         try {
-          const email = (profile.emails && profile.emails[0] && profile.emails[0].value || '').toLowerCase();
+          const email = ((profile.emails && profile.emails[0] && profile.emails[0].value) || '').toLowerCase();
           if (!email) return done(new Error('Google account did not return an email address.'));
           const name = profile.displayName || email.split('@')[0];
           const avatarUrl = profile.photos && profile.photos[0] ? profile.photos[0].value : null;
 
-          // Upsert customer record (never auto-elevates to admin from Google sign-in)
           const existing = await db.query('SELECT * FROM users WHERE email = $1', [email]);
           if (existing.rows.length > 0) {
             const updated = await db.query(
               `UPDATE users SET google_id = COALESCE(google_id, $1), name = $2, avatar_url = COALESCE($3, avatar_url)
-               WHERE id = $4 RETURNING id, email, name, avatar_url, role, created_at`,
+               WHERE id = $4
+               RETURNING id, email, name, avatar_url, role, reseller_discount_pct, created_at`,
               [profile.id, name, avatarUrl, existing.rows[0].id]
             );
             return done(null, updated.rows[0]);
@@ -98,7 +90,7 @@ if (googleConfigured) {
           const inserted = await db.query(
             `INSERT INTO users (google_id, email, name, avatar_url, role)
              VALUES ($1, $2, $3, $4, 'customer')
-             RETURNING id, email, name, avatar_url, role, created_at`,
+             RETURNING id, email, name, avatar_url, role, reseller_discount_pct, created_at`,
             [profile.id, email, name, avatarUrl]
           );
           return done(null, inserted.rows[0]);
@@ -110,10 +102,9 @@ if (googleConfigured) {
   );
 }
 
-// ---------- File Uploads (Multer Memory Storage -> Cloudinary) ----------
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
     if (!allowed.includes(file.mimetype)) {
@@ -134,7 +125,6 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.get('/api/config', (_req, res) => {
-  // Never expose secrets here — only safe public payment labels and feature flags
   res.json({
     googleOAuthEnabled: googleConfigured,
     telegramHandle: (process.env.TELEGRAM_HANDLE || 'Kylehax').replace(/^@/, ''),
@@ -154,7 +144,7 @@ app.get('/api/config', (_req, res) => {
 // ---------- Auth Routes ----------
 app.get('/auth/google', (req, res, next) => {
   if (!googleConfigured) {
-    return res.status(503).send('Google OAuth is not configured on this server. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_CALLBACK_URL.');
+    return res.status(503).send('Google OAuth is not configured on this server.');
   }
   passport.authenticate('google', { scope: ['profile', 'email'], session: false })(req, res, next);
 });
@@ -175,7 +165,7 @@ app.get('/auth/google/callback', (req, res, next) => {
 app.get('/api/auth/me', async (req, res) => {
   if (!req.session || !req.session.userId) return res.json({ user: null });
   const result = await db.query(
-    'SELECT id, email, name, avatar_url, role, created_at FROM users WHERE id = $1',
+    'SELECT id, email, name, avatar_url, role, reseller_discount_pct, created_at FROM users WHERE id = $1',
     [req.session.userId]
   );
   if (result.rows.length === 0) return res.json({ user: null });
@@ -200,7 +190,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 12);
     const created = await db.query(
       `INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, 'customer')
-       RETURNING id, email, name, avatar_url, role, created_at`,
+       RETURNING id, email, name, avatar_url, role, reseller_discount_pct, created_at`,
       [name, email, passwordHash]
     );
     const user = created.rows[0];
@@ -210,7 +200,6 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
       res.status(201).json({ user });
     });
   } catch (err) {
-    console.error('Register error:', err);
     res.status(500).json({ error: 'Could not complete registration.' });
   }
 });
@@ -225,9 +214,8 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
     const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) {
-      return res.status(401).json({ error: 'Invalid email or password.' });
-    }
+    if (!valid) return res.status(401).json({ error: 'Invalid email or password.' });
+
     req.session.regenerate(() => {
       req.session.userId = user.id;
       req.session.role = user.role;
@@ -238,44 +226,47 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
           name: user.name,
           avatar_url: user.avatar_url,
           role: user.role,
+          reseller_discount_pct: Number(user.reseller_discount_pct || 0),
           created_at: user.created_at
         }
       });
     });
   } catch (err) {
-    console.error('Login error:', err);
     res.status(500).json({ error: 'Login failed.' });
   }
 });
 
-app.post('/api/auth/admin-login', authLimiter, async (req, res) => {
+// Portal login for Owner & Sellers
+app.post('/api/auth/owner-login', authLimiter, async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
-    const result = await db.query('SELECT * FROM users WHERE email = $1 AND role = $2', [email, 'admin']);
-    const admin = result.rows[0];
-    if (!admin || !admin.password_hash) {
-      return res.status(401).json({ error: 'Invalid admin credentials.' });
+    const result = await db.query(
+      `SELECT * FROM users WHERE email = $1 AND role IN ('owner', 'seller')`,
+      [email]
+    );
+    const staff = result.rows[0];
+    if (!staff || !staff.password_hash) {
+      return res.status(401).json({ error: 'Invalid Owner or Seller credentials.' });
     }
-    const valid = await bcrypt.compare(password, admin.password_hash);
-    if (!valid) {
-      return res.status(401).json({ error: 'Invalid admin credentials.' });
-    }
+    const valid = await bcrypt.compare(password, staff.password_hash);
+    if (!valid) return res.status(401).json({ error: 'Invalid Owner or Seller credentials.' });
+
     req.session.regenerate(() => {
-      req.session.userId = admin.id;
-      req.session.role = 'admin';
+      req.session.userId = staff.id;
+      req.session.role = staff.role;
       res.json({
         user: {
-          id: admin.id,
-          email: admin.email,
-          name: admin.name,
-          role: 'admin'
+          id: staff.id,
+          email: staff.email,
+          name: staff.name,
+          role: staff.role,
+          reseller_discount_pct: Number(staff.reseller_discount_pct || 0)
         }
       });
     });
   } catch (err) {
-    console.error('Admin login error:', err);
-    res.status(500).json({ error: 'Admin login failed.' });
+    res.status(500).json({ error: 'Portal login failed.' });
   }
 });
 
@@ -299,23 +290,7 @@ app.get('/api/products', async (_req, res) => {
   }
 });
 
-app.get('/api/products/:id', async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid product ID.' });
-    const result = await db.query(
-      `SELECT id, name, category, description, price, original_price, thumbnail_url, availability, badge, created_at
-       FROM products WHERE id = $1`,
-      [id]
-    );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Product not found.' });
-    res.json({ product: result.rows[0] });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load product.' });
-  }
-});
-
-// ---------- Customer Orders & GCash/Maya Manual Checkout ----------
+// ---------- Customer & Reseller Orders ----------
 app.post('/api/orders', requireAuth, upload.single('proof'), async (req, res) => {
   const client = await db.pool.connect();
   try {
@@ -338,35 +313,35 @@ app.post('/api/orders', requireAuth, upload.single('proof'), async (req, res) =>
       return res.status(400).json({ error: 'Please upload your proof of payment screenshot.' });
     }
 
-    // Recompute authoritative totals server-side from PostgreSQL
     await client.query('BEGIN');
+
+    // Look up reseller discount from PostgreSQL (never trust frontend price!)
+    const userRes = await client.query('SELECT role, reseller_discount_pct FROM users WHERE id = $1', [req.session.userId]);
+    const userRow = userRes.rows[0];
+    const discountPct = userRow && userRow.role === 'reseller' ? Number(userRow.reseller_discount_pct || 0) : 0;
+
     let serverTotal = 0;
     const verifiedItems = [];
-
     for (const item of parsedItems) {
       const pid = Number(item.productId);
       const qty = Math.max(1, Math.min(20, Number(item.quantity) || 1));
       const pRes = await client.query('SELECT * FROM products WHERE id = $1 FOR SHARE', [pid]);
-      if (pRes.rows.length === 0) {
-        throw new Error('One of the items in your cart no longer exists.');
-      }
+      if (pRes.rows.length === 0) throw new Error('One of the items in your cart no longer exists.');
       const product = pRes.rows[0];
-      if (product.availability === 'out_of_stock') {
-        throw new Error(`${product.name} is currently out of stock.`);
-      }
-      const unitPrice = Number(product.price);
+      if (product.availability === 'out_of_stock') throw new Error(`${product.name} is currently out of stock.`);
+
+      const rawPrice = Number(product.price);
+      const unitPrice = Number((rawPrice * (1 - discountPct / 100)).toFixed(2));
       serverTotal += unitPrice * qty;
       verifiedItems.push({ productId: product.id, name: product.name, unitPrice, quantity: qty });
     }
 
-    // Persist proof of payment in Cloudinary
     const uploadResult = await uploadBufferToCloudinary(req.file.buffer, 'codm-marketplace/proofs');
     const orderCode = 'KHX-' + crypto.randomBytes(3).toString('hex').toUpperCase();
 
     const orderInsert = await client.query(
       `INSERT INTO orders (order_code, user_id, total_amount, player_uid, player_ign, payment_method, reference_number, proof_url, proof_public_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING *`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
       [
         orderCode,
         req.session.userId,
@@ -393,7 +368,6 @@ app.post('/api/orders', requireAuth, upload.single('proof'), async (req, res) =>
     res.status(201).json({ order: { ...order, items: verifiedItems } });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Order creation failed:', err.message);
     res.status(400).json({ error: err.message || 'Could not place order.' });
   } finally {
     client.release();
@@ -410,10 +384,7 @@ app.get('/api/orders/my', requireAuth, async (req, res) => {
     );
     const orders = [];
     for (const o of ordersRes.rows) {
-      const itemsRes = await db.query(
-        'SELECT product_name, unit_price, quantity FROM order_items WHERE order_id = $1',
-        [o.id]
-      );
+      const itemsRes = await db.query('SELECT product_name, unit_price, quantity FROM order_items WHERE order_id = $1', [o.id]);
       orders.push({ ...o, items: itemsRes.rows });
     }
     res.json({ orders });
@@ -422,15 +393,16 @@ app.get('/api/orders/my', requireAuth, async (req, res) => {
   }
 });
 
-// ---------- ADMIN DASHBOARD API (STRICTLY PROTECTED) ----------
-app.get('/api/admin/stats', requireAdmin, async (_req, res) => {
+// ---------- OWNER & STAFF PORTAL API ----------
+app.get('/api/owner/stats', requireOwner, async (_req, res) => {
   try {
-    const [revRes, ordRes, custRes, prodRes, pendRes] = await Promise.all([
+    const [revRes, ordRes, custRes, prodRes, pendRes, teamRes] = await Promise.all([
       db.query(`SELECT COALESCE(SUM(total_amount), 0)::numeric(12,2) AS total FROM orders WHERE payment_status = 'approved'`),
       db.query(`SELECT COUNT(*)::int AS count FROM orders`),
       db.query(`SELECT COUNT(*)::int AS count FROM users WHERE role = 'customer'`),
       db.query(`SELECT COUNT(*)::int AS count FROM products`),
-      db.query(`SELECT COUNT(*)::int AS count FROM orders WHERE payment_status = 'pending'`)
+      db.query(`SELECT COUNT(*)::int AS count FROM orders WHERE payment_status = 'pending'`),
+      db.query(`SELECT COUNT(*)::int AS count FROM users WHERE role IN ('reseller', 'seller')`)
     ]);
     res.json({
       stats: {
@@ -438,21 +410,23 @@ app.get('/api/admin/stats', requireAdmin, async (_req, res) => {
         totalOrders: ordRes.rows[0].count,
         pendingPayments: pendRes.rows[0].count,
         totalCustomers: custRes.rows[0].count,
-        totalProducts: prodRes.rows[0].count
+        totalProducts: prodRes.rows[0].count,
+        totalTeam: teamRes.rows[0].count
       }
     });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to load dashboard stats.' });
+    res.status(500).json({ error: 'Failed to load stats.' });
   }
 });
 
-app.post('/api/admin/products', requireAdmin, upload.single('thumbnail'), async (req, res) => {
+// Products CRUD (OWNER ONLY)
+app.post('/api/owner/products', requireOwner, upload.single('thumbnail'), async (req, res) => {
   try {
     const { name, category, description, price, originalPrice, availability, badge, thumbnailUrl } = req.body;
     if (!name || !description || Number(price) < 0) {
       return res.status(400).json({ error: 'Name, description, and valid price are required.' });
     }
-    let finalThumb = thumbnailUrl || 'https://placehold.co/640x420/141417/f97316?text=CODM+ITEM';
+    let finalThumb = thumbnailUrl || 'https://placehold.co/640x420/141417/f97316?text=KYLEHAX';
     let publicId = null;
 
     if (req.file) {
@@ -478,12 +452,11 @@ app.post('/api/admin/products', requireAdmin, upload.single('thumbnail'), async 
     );
     res.status(201).json({ product: result.rows[0] });
   } catch (err) {
-    console.error('Create product error:', err);
     res.status(500).json({ error: 'Failed to create product.' });
   }
 });
 
-app.put('/api/admin/products/:id', requireAdmin, upload.single('thumbnail'), async (req, res) => {
+app.put('/api/owner/products/:id', requireOwner, upload.single('thumbnail'), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const existingRes = await db.query('SELECT * FROM products WHERE id = $1', [id]);
@@ -492,7 +465,6 @@ app.put('/api/admin/products/:id', requireAdmin, upload.single('thumbnail'), asy
 
     let finalThumb = current.thumbnail_url;
     let publicId = current.thumbnail_public_id;
-
     if (req.file) {
       const up = await uploadBufferToCloudinary(req.file.buffer, 'codm-marketplace/products');
       if (current.thumbnail_public_id) await deleteFromCloudinary(current.thumbnail_public_id);
@@ -520,38 +492,33 @@ app.put('/api/admin/products/:id', requireAdmin, upload.single('thumbnail'), asy
     );
     res.json({ product: result.rows[0] });
   } catch (err) {
-    console.error('Update product error:', err);
     res.status(500).json({ error: 'Failed to update product.' });
   }
 });
 
-app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
+app.delete('/api/owner/products/:id', requireOwner, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const deleted = await db.query('DELETE FROM products WHERE id = $1 RETURNING thumbnail_public_id', [id]);
     if (deleted.rows.length === 0) return res.status(404).json({ error: 'Product not found.' });
-    if (deleted.rows[0].thumbnail_public_id) {
-      await deleteFromCloudinary(deleted.rows[0].thumbnail_public_id);
-    }
+    if (deleted.rows[0].thumbnail_public_id) await deleteFromCloudinary(deleted.rows[0].thumbnail_public_id);
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Failed to delete product.' });
   }
 });
 
-app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
+// Orders (OWNER + SELLERS / TAGA BENTA)
+app.get('/api/owner/orders', requireStaff, async (_req, res) => {
   try {
     const result = await db.query(
-      `SELECT o.*, u.name AS customer_name, u.email AS customer_email
+      `SELECT o.*, u.name AS customer_name, u.email AS customer_email, u.role AS buyer_role
        FROM orders o JOIN users u ON u.id = o.user_id
        ORDER BY o.created_at DESC`
     );
     const orders = [];
     for (const o of result.rows) {
-      const itemsRes = await db.query(
-        'SELECT product_name, unit_price, quantity FROM order_items WHERE order_id = $1',
-        [o.id]
-      );
+      const itemsRes = await db.query('SELECT product_name, unit_price, quantity FROM order_items WHERE order_id = $1', [o.id]);
       orders.push({ ...o, items: itemsRes.rows });
     }
     res.json({ orders });
@@ -560,7 +527,7 @@ app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
   }
 });
 
-app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+app.patch('/api/owner/orders/:id', requireStaff, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { paymentStatus, orderStatus, adminNote } = req.body;
@@ -570,17 +537,13 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
 
     const nextPayment = ['pending', 'approved', 'rejected'].includes(paymentStatus) ? paymentStatus : curr.payment_status;
     let nextOrder = ['pending_verification', 'processing', 'completed', 'cancelled'].includes(orderStatus) ? orderStatus : curr.order_status;
-    if (paymentStatus === 'approved' && !orderStatus && curr.order_status === 'pending_verification') {
-      nextOrder = 'processing';
-    }
-    if (paymentStatus === 'rejected' && !orderStatus) {
-      nextOrder = 'cancelled';
-    }
+    if (paymentStatus === 'approved' && !orderStatus && curr.order_status === 'pending_verification') nextOrder = 'processing';
+    if (paymentStatus === 'rejected' && !orderStatus) nextOrder = 'cancelled';
 
     const updated = await db.query(
-      `UPDATE orders SET payment_status = $1, order_status = $2, admin_note = $3, updated_at = NOW()
-       WHERE id = $4 RETURNING *`,
-      [nextPayment, nextOrder, adminNote !== undefined ? String(adminNote).trim() : curr.admin_note, id]
+      `UPDATE orders SET payment_status = $1, order_status = $2, admin_note = $3, handled_by = $4, updated_at = NOW()
+       WHERE id = $5 RETURNING *`,
+      [nextPayment, nextOrder, adminNote !== undefined ? String(adminNote).trim() : curr.admin_note, req.session.userId, id]
     );
     res.json({ order: updated.rows[0] });
   } catch (err) {
@@ -588,7 +551,8 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/admin/customers', requireAdmin, async (_req, res) => {
+// Customers (OWNER ONLY)
+app.get('/api/owner/customers', requireOwner, async (_req, res) => {
   try {
     const result = await db.query(
       `SELECT u.id, u.name, u.email, u.avatar_url, u.created_at,
@@ -606,13 +570,100 @@ app.get('/api/admin/customers', requireAdmin, async (_req, res) => {
   }
 });
 
-// ---------- Static Frontend & SPA Fallback ----------
+// Team Management: Resellers & Sellers (OWNER ONLY)
+app.get('/api/owner/team', requireOwner, async (_req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT id, name, email, role, reseller_discount_pct, created_at
+       FROM users WHERE role IN ('reseller', 'seller')
+       ORDER BY role ASC, created_at DESC`
+    );
+    res.json({ team: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load team.' });
+  }
+});
+
+app.post('/api/owner/team', requireOwner, async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+    const role = req.body.role === 'seller' ? 'seller' : 'reseller';
+    const discount = role === 'reseller' ? Math.max(0, Math.min(50, Number(req.body.resellerDiscountPct) || 0)) : 0;
+
+    if (name.length < 2 || !email.includes('@') || password.length < 8) {
+      return res.status(400).json({ error: 'Enter name, valid email, and password (min 8 chars).' });
+    }
+
+    const exists = await db.query('SELECT id, role FROM users WHERE email = $1', [email]);
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    if (exists.rows.length > 0) {
+      if (exists.rows[0].role === 'owner') {
+        return res.status(400).json({ error: 'Cannot modify the Owner account role.' });
+      }
+      const upgraded = await db.query(
+        `UPDATE users SET name = $1, role = $2, reseller_discount_pct = $3, password_hash = $4
+         WHERE id = $5 RETURNING id, name, email, role, reseller_discount_pct, created_at`,
+        [name, role, discount, passwordHash, exists.rows[0].id]
+      );
+      return res.json({ member: upgraded.rows[0] });
+    }
+
+    const created = await db.query(
+      `INSERT INTO users (name, email, password_hash, role, reseller_discount_pct, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, name, email, role, reseller_discount_pct, created_at`,
+      [name, email, passwordHash, role, discount, req.session.userId]
+    );
+    res.status(201).json({ member: created.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save team member.' });
+  }
+});
+
+app.patch('/api/owner/team/:id', requireOwner, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await db.query('SELECT * FROM users WHERE id = $1', [id]);
+    if (existing.rows.length === 0) return res.status(404).json({ error: 'Account not found.' });
+    if (existing.rows[0].role === 'owner') return res.status(403).json({ error: 'Cannot modify Owner account.' });
+
+    const nextRole = ['reseller', 'seller', 'customer'].includes(req.body.role) ? req.body.role : existing.rows[0].role;
+    const nextDisc = nextRole === 'reseller' ? Math.max(0, Math.min(50, Number(req.body.resellerDiscountPct ?? existing.rows[0].reseller_discount_pct) || 0)) : 0;
+
+    const updated = await db.query(
+      `UPDATE users SET role = $1, reseller_discount_pct = $2
+       WHERE id = $3 RETURNING id, name, email, role, reseller_discount_pct, created_at`,
+      [nextRole, nextDisc, id]
+    );
+    res.json({ member: updated.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update team member.' });
+  }
+});
+
+app.delete('/api/owner/team/:id', requireOwner, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const deleted = await db.query(
+      `DELETE FROM users WHERE id = $1 AND role IN ('reseller', 'seller') RETURNING id`,
+      [id]
+    );
+    if (deleted.rows.length === 0) return res.status(404).json({ error: 'Team member not found.' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to remove team member.' });
+  }
+});
+
+// ---------- Static Frontend ----------
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('*', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Global error handler (handles Multer size/type errors cleanly)
 app.use((err, _req, res, _next) => {
   console.error('Server error:', err.message);
   res.status(400).json({ error: err.message || 'Unexpected server error.' });
