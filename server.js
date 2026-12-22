@@ -169,8 +169,18 @@ async function sendTelegramChannelNotice(order, itemsList) {
   }
 }
 
+async function getPaymentQrSetting() {
+  try {
+    const r = await db.query(`SELECT value FROM store_settings WHERE key = 'payment_qr' LIMIT 1`);
+    const v = r.rows.length ? (r.rows[0].value || {}) : {};
+    return { GCash: String(v.GCash || ''), Maya: String(v.Maya || '') };
+  } catch {
+    return { GCash: '', Maya: '' };
+  }
+}
+
 app.get('/api/config', async (_req, res) => {
-  const maintenance = await getMaintenanceSetting();
+  const [maintenance, qr] = await Promise.all([getMaintenanceSetting(), getPaymentQrSetting()]);
   res.json({
     maintenance,
     googleOAuthEnabled: googleConfigured,
@@ -178,11 +188,13 @@ app.get('/api/config', async (_req, res) => {
     payments: {
       GCash: {
         accountName: process.env.GCASH_ACCOUNT_NAME || 'KYLEHAX Vault',
-        accountNumber: process.env.GCASH_ACCOUNT_NUMBER || 'Configure GCASH_ACCOUNT_NUMBER'
+        accountNumber: process.env.GCASH_ACCOUNT_NUMBER || 'Configure GCASH_ACCOUNT_NUMBER',
+        qrUrl: qr.GCash || ''
       },
       Maya: {
         accountName: process.env.MAYA_ACCOUNT_NAME || 'KYLEHAX Vault',
-        accountNumber: process.env.MAYA_ACCOUNT_NUMBER || 'Configure MAYA_ACCOUNT_NUMBER'
+        accountNumber: process.env.MAYA_ACCOUNT_NUMBER || 'Configure MAYA_ACCOUNT_NUMBER',
+        qrUrl: qr.Maya || ''
       }
     }
   });
@@ -442,8 +454,11 @@ app.get('/api/orders/my', requireAuth, async (req, res) => {
     );
     const orders = [];
     for (const o of ordersRes.rows) {
-      const itemsRes = await db.query('SELECT product_name, unit_price, quantity FROM order_items WHERE order_id = $1', [o.id]);
-      orders.push({ ...o, items: itemsRes.rows });
+      const [itemsRes, fbRes] = await Promise.all([
+        db.query('SELECT product_name, unit_price, quantity FROM order_items WHERE order_id = $1', [o.id]),
+        db.query('SELECT id, rating, comment, created_at FROM order_feedback WHERE order_id = $1 LIMIT 1', [o.id])
+      ]);
+      orders.push({ ...o, items: itemsRes.rows, feedback: fbRes.rows[0] || null });
     }
     res.json({ orders });
   } catch (err) {
@@ -493,6 +508,38 @@ app.patch('/api/owner/maintenance', requireOwner, async (req, res) => {
   } catch (err) {
     console.error('Maintenance update error:', err);
     res.status(500).json({ error: err.message || 'Failed to update maintenance mode.' });
+  }
+});
+
+
+// Payment QR Code Upload / Remove (OWNER ONLY)
+app.post('/api/owner/payment-qr', requireOwner, upload.single('qrImage'), async (req, res) => {
+  try {
+    const method = req.body.method === 'Maya' ? 'Maya' : 'GCash';
+    const remove = req.body.remove === 'true' || req.body.remove === true;
+    const current = await getPaymentQrSetting();
+
+    if (remove) {
+      current[method] = '';
+    } else if (req.file) {
+      const uploaded = await uploadBufferToCloudinary(req.file.buffer, 'kylehax-vault/payment-qr');
+      current[method] = uploaded.secure_url;
+    } else if (req.body.qrUrl) {
+      current[method] = String(req.body.qrUrl).trim();
+    } else {
+      return res.status(400).json({ error: 'Please select a QR code image to upload.' });
+    }
+
+    await db.query(
+      `INSERT INTO store_settings (key, value, updated_at)
+       VALUES ('payment_qr', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify(current)]
+    );
+    res.json({ paymentQr: current });
+  } catch (err) {
+    console.error('Payment QR upload error:', err);
+    res.status(500).json({ error: err.message || 'Failed to save QR code.' });
   }
 });
 
@@ -759,6 +806,110 @@ app.delete('/api/owner/team/:id', requireOwner, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Failed to remove team member.' });
+  }
+});
+
+
+// ---------- Buyer Feedback API ----------
+async function ensureFeedbackTable() {
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS order_feedback (
+        id SERIAL PRIMARY KEY,
+        order_id INTEGER UNIQUE NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        display_name VARCHAR(100) NOT NULL,
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        comment TEXT NOT NULL,
+        item_summary TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_order_feedback_created_at ON order_feedback (created_at DESC);
+    `);
+  } catch (err) {
+    console.warn('Could not verify order_feedback table:', err.message);
+  }
+}
+ensureFeedbackTable();
+
+app.get('/api/feedback', async (_req, res) => {
+  try {
+    const [sumRes, listRes] = await Promise.all([
+      db.query(`SELECT COUNT(*)::int AS count, COALESCE(ROUND(AVG(rating)::numeric, 1), 0) AS average FROM order_feedback`),
+      db.query(`SELECT id, display_name, rating, comment, item_summary, created_at FROM order_feedback ORDER BY created_at DESC LIMIT 30`)
+    ]);
+    res.json({
+      summary: {
+        count: sumRes.rows[0].count,
+        average: Number(sumRes.rows[0].average)
+      },
+      feedback: listRes.rows
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load feedback.' });
+  }
+});
+
+app.post('/api/orders/:id/feedback', requireAuth, async (req, res) => {
+  try {
+    const orderId = Number(req.params.id);
+    const rating = Math.round(Number(req.body.rating));
+    const comment = String(req.body.comment || '').trim().slice(0, 400);
+
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({ error: 'Invalid order.' });
+    }
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'Please select a star rating from 1 to 5.' });
+    }
+    if (comment.length < 3) {
+      return res.status(400).json({ error: 'Please write a short feedback comment (at least 3 characters).' });
+    }
+
+    const orderRes = await db.query(
+      `SELECT id, user_id, player_uid, player_ign, payment_status, order_status
+       FROM orders WHERE id = $1 AND user_id = $2`,
+      [orderId, req.session.userId]
+    );
+    if (orderRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+    const order = orderRes.rows[0];
+    if (order.payment_status !== 'approved' && order.order_status !== 'completed') {
+      return res.status(400).json({ error: 'You can leave feedback once your order is confirmed.' });
+    }
+
+    const itemsRes = await db.query('SELECT product_name, quantity FROM order_items WHERE order_id = $1', [order.id]);
+    const itemSummary = itemsRes.rows.map((i) => `${i.quantity}x ${i.product_name}`).join(', ').slice(0, 220);
+
+    const rawName = (order.player_ign || order.player_uid || 'Verified Buyer').trim();
+    const displayName = rawName.slice(0, 100);
+
+    const saved = await db.query(
+      `INSERT INTO order_feedback (order_id, user_id, display_name, rating, comment, item_summary)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (order_id) DO UPDATE SET
+         rating = EXCLUDED.rating,
+         comment = EXCLUDED.comment,
+         display_name = EXCLUDED.display_name,
+         item_summary = EXCLUDED.item_summary
+       RETURNING id, order_id, display_name, rating, comment, item_summary, created_at`,
+      [order.id, req.session.userId, displayName, rating, comment, itemSummary]
+    );
+    res.status(201).json({ feedback: saved.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to submit feedback.' });
+  }
+});
+
+app.delete('/api/owner/feedback/:id', requireOwner, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const del = await db.query('DELETE FROM order_feedback WHERE id = $1 RETURNING id', [id]);
+    if (del.rows.length === 0) return res.status(404).json({ error: 'Feedback not found.' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete feedback.' });
   }
 });
 
