@@ -209,6 +209,21 @@
         </div>
 
         <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+
+        <!-- BUYER FEEDBACK -->
+        <div id="feedbackSection" class="mt-14 pt-10 border-t border-white/[0.07]">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+            <div>
+              <h2 class="text-xl font-bold tracking-tight">Buyer Feedback</h2>
+              <p class="text-sm text-zinc-400 mt-0.5">Verified reviews from completed orders.</p>
+            </div>
+            <div id="feedbackSummaryBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-charcoal border border-white/10 text-xs font-mono text-zinc-300">
+              <span class="text-amber-400">★</span>
+              <span>No reviews yet</span>
+            </div>
+          </div>
+          <div id="feedbackGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
       </div>
     </section>
 
@@ -285,6 +300,40 @@
             <div class="flex flex-col sm:flex-row gap-2">
               <input id="maintMsgInput" type="text" placeholder="Message shown to buyers during maintenance..." class="flex-1 h-9 rounded-lg bg-obsidian border border-white/10 px-3 text-xs text-white focus:border-blaze-500 focus:outline-none min-w-0" />
               <button id="toggleMaintBtn" type="button" class="h-9 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold whitespace-nowrap transition">Enable Maintenance</button>
+            </div>
+          </div>
+          <div id="paymentQrCard" class="glass rounded-xl p-4 sm:p-5 flex flex-col gap-3 border border-white/10">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Payment QR Codes</h3>
+              <p class="text-xs text-zinc-400">Upload GCash and Maya QR images so buyers can scan directly at checkout.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="rounded-lg bg-obsidian border border-white/10 p-3 flex items-center gap-3">
+                <div id="qrPreviewGCash" class="w-16 h-16 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center text-[10px] text-zinc-500 shrink-0 overflow-hidden">No QR</div>
+                <div class="min-w-0 flex-1 space-y-2">
+                  <div class="text-xs font-semibold text-white">GCash QR</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <label class="cursor-pointer h-7 px-2.5 rounded-md bg-blaze-500 hover:bg-blaze-400 text-black text-[11px] font-bold inline-flex items-center transition">
+                      Upload
+                      <input type="file" accept="image/*" data-qr-upload="GCash" class="hidden" />
+                    </label>
+                    <button type="button" data-qr-remove="GCash" class="hidden h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-rose-500/20 text-zinc-300 hover:text-rose-300 text-[11px] font-medium transition">Remove</button>
+                  </div>
+                </div>
+              </div>
+              <div class="rounded-lg bg-obsidian border border-white/10 p-3 flex items-center gap-3">
+                <div id="qrPreviewMaya" class="w-16 h-16 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center text-[10px] text-zinc-500 shrink-0 overflow-hidden">No QR</div>
+                <div class="min-w-0 flex-1 space-y-2">
+                  <div class="text-xs font-semibold text-white">Maya QR</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <label class="cursor-pointer h-7 px-2.5 rounded-md bg-blaze-500 hover:bg-blaze-400 text-black text-[11px] font-bold inline-flex items-center transition">
+                      Upload
+                      <input type="file" accept="image/*" data-qr-upload="Maya" class="hidden" />
+                    </label>
+                    <button type="button" data-qr-remove="Maya" class="hidden h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-rose-500/20 text-zinc-300 hover:text-rose-300 text-[11px] font-medium transition">Remove</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
           <div class="glass rounded-xl p-5">
@@ -391,15 +440,23 @@
           </div>
         </div>
 
-        <div id="paymentInfoBox" class="rounded-lg bg-obsidian border border-white/10 p-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div class="text-[11px] text-zinc-500" id="payAccountLabel">Send via GCash</div>
-            <div class="font-mono text-sm font-bold text-blaze-400 mt-0.5" id="payAccountNumber">09XX-XXX-XXXX</div>
-            <div class="text-[11px] text-zinc-400" id="payAccountName">KYLEHAX Vault</div>
+        <div id="paymentInfoBox" class="rounded-lg bg-obsidian border border-white/10 p-3 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] text-zinc-500" id="payAccountLabel">Send via GCash</div>
+              <div class="font-mono text-sm font-bold text-blaze-400 mt-0.5" id="payAccountNumber">09XX-XXX-XXXX</div>
+              <div class="text-[11px] text-zinc-400" id="payAccountName">KYLEHAX Vault</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] text-zinc-500">Exact Total</div>
+              <div id="checkoutTotal" class="font-mono text-base font-bold text-white">₱0.00</div>
+            </div>
           </div>
-          <div class="text-right">
-            <div class="text-[11px] text-zinc-500">Exact Total</div>
-            <div id="checkoutTotal" class="font-mono text-base font-bold text-white">₱0.00</div>
+          <div id="payQrWrap" class="hidden pt-2.5 border-t border-white/[0.07] flex flex-col items-center gap-1.5">
+            <button type="button" id="payQrEnlargeBtn" class="rounded-xl bg-white p-2 shadow-lg hover:scale-[1.02] transition" title="Tap to enlarge QR">
+              <img id="payQrImg" src="" alt="Payment QR Code" class="w-40 h-40 object-contain rounded-md" />
+            </button>
+            <span class="text-[10px] text-zinc-400">Scan to pay · Tap QR to enlarge</span>
           </div>
         </div>
 
@@ -504,6 +561,35 @@
   </div>
 
   <!-- PROOF IMAGE VIEWER MODAL -->
+  <div id="feedbackModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md glass rounded-2xl p-6 relative">
+      <button type="button" id="closeFeedbackModal" class="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white">&times;</button>
+      <h3 class="text-lg font-bold">Leave Feedback</h3>
+      <p id="feedbackOrderLabel" class="text-xs font-mono text-zinc-400 mt-0.5"></p>
+      <form id="feedbackForm" class="mt-4 space-y-4">
+        <input type="hidden" id="feedbackOrderId" />
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-2">Rating</label>
+          <div id="feedbackStars" class="flex items-center gap-1.5">
+            <button type="button" data-star="1" class="text-2xl text-amber-400 hover:scale-110 transition leading-none" aria-label="1 star">★</button>
+            <button type="button" data-star="2" class="text-2xl text-amber-400 hover:scale-110 transition leading-none" aria-label="2 stars">★</button>
+            <button type="button" data-star="3" class="text-2xl text-amber-400 hover:scale-110 transition leading-none" aria-label="3 stars">★</button>
+            <button type="button" data-star="4" class="text-2xl text-amber-400 hover:scale-110 transition leading-none" aria-label="4 stars">★</button>
+            <button type="button" data-star="5" class="text-2xl text-amber-400 hover:scale-110 transition leading-none" aria-label="5 stars">★</button>
+            <span id="feedbackStarText" class="ml-2 text-xs font-mono text-zinc-400">5 / 5</span>
+          </div>
+          <input type="hidden" id="feedbackRating" value="5" />
+        </div>
+        <div>
+          <label for="feedbackComment" class="block text-xs font-medium text-zinc-300 mb-1.5">Your Review</label>
+          <textarea id="feedbackComment" rows="3" maxlength="400" required placeholder="Fast delivery, smooth transaction..."
+            class="w-full rounded-lg bg-obsidian border border-white/10 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-blaze-500 focus:outline-none"></textarea>
+        </div>
+        <button type="submit" id="submitFeedbackBtn" class="w-full h-10 rounded-lg bg-blaze-500 hover:bg-blaze-400 text-black text-sm font-bold transition">Submit Feedback</button>
+      </form>
+    </div>
+  </div>
+
   <div id="proofModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass rounded-xl max-w-lg w-full p-4 border border-white/10">
       <div class="flex items-center justify-between mb-3">
@@ -856,6 +942,17 @@
         el('payAccountLabel').textContent = `Send exact amount via ${state.paymentMethod}`;
         el('payAccountNumber').textContent = info.accountNumber || '09XX-XXX-XXXX';
         el('payAccountName').textContent = info.accountName || 'KYLEHAX Vault';
+        const qrWrap = el('payQrWrap');
+        const qrImg = el('payQrImg');
+        if (qrWrap && qrImg) {
+          if (info.qrUrl) {
+            qrImg.src = info.qrUrl;
+            qrWrap.classList.remove('hidden');
+          } else {
+            qrImg.src = '';
+            qrWrap.classList.add('hidden');
+          }
+        }
         document.querySelectorAll('.pay-method-btn').forEach((b) => {
           const active = b.dataset.pay === state.paymentMethod;
           b.className = 'pay-method-btn h-10 rounded-lg border text-xs font-semibold transition ' +
@@ -908,6 +1005,17 @@
               </div>` : ''}
               ${o.proof_url ? `<div class="mt-2.5"><button type="button" data-view-receipt="${esc(o.proof_url)}" data-receipt-label="${esc(o.order_code)}" class="text-[11px] text-zinc-400 hover:text-blaze-400 underline">View uploaded payment receipt</button></div>` : ''}
               ${o.admin_note ? `<div class="mt-3 text-xs text-zinc-300 bg-obsidian border border-white/10 rounded-lg p-2.5"><span class="text-blaze-400 font-semibold">Owner/Staff note:</span> ${esc(o.admin_note)}</div>` : ''}
+              ${o.feedback ? `
+              <div class="mt-3 rounded-lg bg-amber-500/10 border border-amber-500/25 p-3 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-amber-400">${'★'.repeat(Number(o.feedback.rating || 5))}${'☆'.repeat(Math.max(0, 5 - Number(o.feedback.rating || 5)))}</span>
+                  <span class="text-[10px] text-zinc-400">Your feedback</span>
+                </div>
+                <p class="text-zinc-200 mt-1">${esc(o.feedback.comment)}</p>
+              </div>` : (o.payment_status === 'approved' || o.order_status === 'completed') ? `
+              <div class="mt-3">
+                <button type="button" data-leave-feedback="${o.id}" data-feedback-code="${esc(o.order_code)}" class="h-8 px-3 rounded-lg bg-blaze-500/15 hover:bg-blaze-500/25 border border-blaze-500/35 text-blaze-400 text-xs font-semibold transition">★ Leave Feedback</button>
+              </div>` : ''}
             </div>`).join('');
         } catch (err) {
           wrap.innerHTML = `<div class="glass rounded-xl p-8 text-center text-sm text-rose-400">${esc(err.message)}</div>`;
@@ -1274,6 +1382,107 @@
           el('proofModalTitle').textContent = `Payment Receipt — ${recBtn.dataset.receiptLabel}`;
           el('proofModalImg').src = recBtn.dataset.viewReceipt;
           el('proofModal').classList.remove('hidden');
+        } else {
+          const fbBtn = e.target.closest('[data-leave-feedback]');
+          if (fbBtn) {
+            el('feedbackOrderId').value = fbBtn.dataset.leaveFeedback;
+            el('feedbackOrderLabel').textContent = `Order ${fbBtn.dataset.feedbackCode}`;
+            el('feedbackComment').value = '';
+            setFeedbackRating(5);
+            el('feedbackModal').classList.remove('hidden');
+          }
+        }
+      });
+
+      function setFeedbackRating(val) {
+        const n = Math.max(1, Math.min(5, Number(val) || 5));
+        el('feedbackRating').value = String(n);
+        el('feedbackStarText').textContent = `${n} / 5`;
+        document.querySelectorAll('#feedbackStars [data-star]').forEach((b) => {
+          const s = Number(b.dataset.star);
+          b.classList.toggle('text-amber-400', s <= n);
+          b.classList.toggle('text-zinc-600', s > n);
+        });
+      }
+
+      document.querySelectorAll('#feedbackStars [data-star]').forEach((b) => {
+        b.addEventListener('click', () => setFeedbackRating(b.dataset.star));
+      });
+      el('closeFeedbackModal').addEventListener('click', () => el('feedbackModal').classList.add('hidden'));
+      el('feedbackModal').addEventListener('click', (e) => {
+        if (e.target === el('feedbackModal')) el('feedbackModal').classList.add('hidden');
+      });
+
+      el('feedbackForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const orderId = el('feedbackOrderId').value;
+        const rating = Number(el('feedbackRating').value);
+        const comment = el('feedbackComment').value.trim();
+        const btn = el('submitFeedbackBtn');
+        btn.disabled = true;
+        try {
+          await api(`/api/orders/${orderId}/feedback`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rating, comment })
+          });
+          el('feedbackModal').classList.add('hidden');
+          toast('Thanks for your feedback!');
+          await Promise.all([loadMyOrders(), loadFeedback()]);
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function loadFeedback() {
+        const grid = el('feedbackGrid');
+        const badge = el('feedbackSummaryBadge');
+        if (!grid || !badge) return;
+        try {
+          const data = await api('/api/feedback');
+          const list = data.feedback || [];
+          const count = data.summary ? Number(data.summary.count || 0) : list.length;
+          const avg = data.summary ? Number(data.summary.average || 0) : 0;
+          if (!count) {
+            badge.innerHTML = '<span class="text-amber-400">★</span><span>No reviews yet</span>';
+            grid.innerHTML = '<div class="col-span-full glass rounded-xl p-8 text-center text-sm text-zinc-500">Completed orders can leave feedback here.</div>';
+            return;
+          }
+          badge.innerHTML = `<span class="text-amber-400">★ ${avg.toFixed(1)}</span><span class="text-zinc-500">·</span><span>${count} ${count === 1 ? 'review' : 'reviews'}</span>`;
+          const isOwner = state.user && state.user.role === 'owner';
+          grid.innerHTML = list.map((f) => `
+            <div class="glass rounded-xl p-4 flex flex-col justify-between gap-3">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-amber-400 text-sm tracking-tight">${'★'.repeat(Number(f.rating || 5))}${'☆'.repeat(Math.max(0, 5 - Number(f.rating || 5)))}</span>
+                  <span class="text-[10px] font-mono text-zinc-500">${new Date(f.created_at).toLocaleDateString()}</span>
+                </div>
+                <p class="text-sm text-zinc-200 mt-2 leading-relaxed">${esc(f.comment)}</p>
+              </div>
+              <div class="pt-2.5 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-white truncate">${esc(f.display_name)}</div>
+                  ${f.item_summary ? `<div class="text-[10px] text-zinc-500 truncate">${esc(f.item_summary)}</div>` : ''}
+                </div>
+                ${isOwner ? `<button type="button" data-del-feedback="${f.id}" class="text-[10px] text-rose-400 hover:text-rose-300 shrink-0">Delete</button>` : ''}
+              </div>
+            </div>`).join('');
+        } catch (err) {
+          grid.innerHTML = '';
+        }
+      }
+
+      el('feedbackGrid').addEventListener('click', async (e) => {
+        const delBtn = e.target.closest('[data-del-feedback]');
+        if (!delBtn) return;
+        try {
+          await api(`/api/owner/feedback/${delBtn.dataset.delFeedback}`, { method: 'DELETE' });
+          toast('Feedback removed.');
+          loadFeedback();
+        } catch (err) {
+          toast(err.message, true);
         }
       });
       el('refreshOrdersBtn').addEventListener('click', loadMyOrders);
@@ -1432,8 +1641,80 @@
           });
           state.config.maintenance = data.maintenance;
           applyMaintenanceUI();
+          renderPaymentQrAdmin();
+          loadFeedback();
           toast(data.maintenance.enabled ? 'Maintenance Mode enabled.' : 'Store is live again!');
         } catch (err) { toast(err.message, true); }
+      });
+
+      function renderPaymentQrAdmin() {
+        ['GCash', 'Maya'].forEach((method) => {
+          const url = (state.config && state.config.payments && state.config.payments[method] && state.config.payments[method].qrUrl) || '';
+          const prev = el(`qrPreview${method}`);
+          const remBtn = document.querySelector(`[data-qr-remove="${method}"]`);
+          if (prev) {
+            prev.innerHTML = url
+              ? `<img src="${esc(url)}" alt="${method} QR" class="w-full h-full object-cover bg-white" />`
+              : 'No QR';
+          }
+          if (remBtn) remBtn.classList.toggle('hidden', !url);
+        });
+      }
+
+      if (el('payQrEnlargeBtn')) {
+        el('payQrEnlargeBtn').addEventListener('click', () => {
+          const src = el('payQrImg').src;
+          if (!src) return;
+          el('proofModalTitle').textContent = `${state.paymentMethod} QR Code`;
+          el('proofModalImg').src = src;
+          el('proofModal').classList.remove('hidden');
+        });
+      }
+
+      document.querySelectorAll('[data-qr-upload]').forEach((input) => {
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          const method = input.dataset.qrUpload;
+          if (!file) return;
+          const fd = new FormData();
+          fd.append('method', method);
+          fd.append('qrImage', file);
+          try {
+            const res = await api('/api/owner/payment-qr', { method: 'POST', body: fd });
+            if (state.config && state.config.payments && res.paymentQr) {
+              state.config.payments.GCash.qrUrl = res.paymentQr.GCash || '';
+              state.config.payments.Maya.qrUrl = res.paymentQr.Maya || '';
+            }
+            renderPaymentQrAdmin();
+            updatePaymentBox();
+            toast(`${method} QR code uploaded!`);
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            input.value = '';
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-qr-remove]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const method = btn.dataset.qrRemove;
+          const fd = new FormData();
+          fd.append('method', method);
+          fd.append('remove', 'true');
+          try {
+            const res = await api('/api/owner/payment-qr', { method: 'POST', body: fd });
+            if (state.config && state.config.payments && res.paymentQr) {
+              state.config.payments.GCash.qrUrl = res.paymentQr.GCash || '';
+              state.config.payments.Maya.qrUrl = res.paymentQr.Maya || '';
+            }
+            renderPaymentQrAdmin();
+            updatePaymentBox();
+            toast(`${method} QR code removed.`);
+          } catch (err) {
+            toast(err.message, true);
+          }
+        });
       });
 
       // ---------- Init ----------
